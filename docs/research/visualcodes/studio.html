@@ -1,0 +1,244 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual QR Studio · Free visual QR code generator</title>
+<meta name="description" content="Turn any image into a QR code that still scans. Upload an image, mark the subject, and download a PNG. Free, right in your browser.">
+<link rel="canonical" href="https://visualcodes.aleksandra.design/studio/">
+<link rel="icon" href="/favicon-light.png" media="(prefers-color-scheme: light)">
+<link rel="icon" href="/favicon-dark.png" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="/fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/GeneralSans-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://visualcodes.aleksandra.design/studio/">
+<meta property="og:title" content="Visual QR Studio · Free visual QR code generator">
+<meta property="og:description" content="Turn any image into a QR code that still scans. Upload an image, mark the subject, and download a PNG. Free, right in your browser.">
+<meta property="og:image" content="https://visualcodes.aleksandra.design/og-image.jpg?v=2">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Visual QR Studio · Free visual QR code generator">
+<meta name="twitter:description" content="Turn any image into a QR code that still scans. Upload an image, mark the subject, and download a PNG. Free, right in your browser.">
+<meta name="twitter:image" content="https://visualcodes.aleksandra.design/og-image.jpg?v=2">
+<script src="/boot.js"></script>
+<style>html.js #root[data-prerendered]{visibility:hidden}</style>
+  <script type="module" crossorigin src="/assets/studio-Cx777n-E.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/shared-CC__ZosR.js">
+  <link rel="stylesheet" crossorigin href="/assets/shared-9lt15EaA.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Visual QR Studio","url":"https://visualcodes.aleksandra.design/studio/","applicationCategory":"DesignApplication","operatingSystem":"Any (runs in the browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"author":{"@type":"Person","name":"Aleksandra","url":"https://aleksandra.design"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is it really free?","acceptedAnswer":{"@type":"Answer","text":"Yes. No account, no watermark, no subscription and no trial that runs out. You download a clean PNG and it's yours."}},{"@type":"Question","name":"Does the QR code expire?","acceptedAnswer":{"@type":"Answer","text":"No. Your link is written straight into the code and never passes through a server or a redirect, so it keeps working forever, and nobody can track who scans it."}},{"@type":"Question","name":"Can I change the link after printing?","acceptedAnswer":{"@type":"Answer","text":"No, and that's the other side of the same coin: since there's no server in the middle, the destination is fixed. Check the link carefully and test the code before you print."}},{"@type":"Question","name":"How do I know it will scan?","acceptedAnswer":{"@type":"Answer","text":"The tool checks every change with the QR reader built into your browser and warns you when the code is hard to read. It can't see your printer or your phone's camera, though, so always test the printed code with two different phones."}},{"@type":"Question","name":"Which images work best?","acceptedAnswer":{"@type":"Answer","text":"A clear central subject, good contrast and a background that's neither flat nor too busy. If it says the code isn't readable, raise Scan protection or lower the image opacity."}},{"@type":"Question","name":"Are my images uploaded anywhere?","acceptedAnswer":{"@type":"Answer","text":"No. Your image is read and processed entirely in your browser and never leaves your device. There's no upload, no account and no cookies."}},{"@type":"Question","name":"Can I use it for my business?","acceptedAnswer":{"@type":"Answer","text":"Yes, the codes you make are yours to use, commercially too. Just make sure you have the rights to the image you put inside. The illustrations in the gallery belong to their artists (see Credits)."}}]}</script>
+</head>
+<body class="page-studio">
+<div id="root" data-prerendered><div class="page"><div class="backdrop"><div aria-hidden="true" style="position:relative;width:100%;height:100%;overflow:hidden;background:#E0DDEB;pointer-events:none"><canvas style="position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 0.8s ease"></canvas></div></div><header class="header"><a href="/"><p class="mono link-text">← VISUAL QR CODES</p></a><a href="https://www.instagram.com/aleksandra.desssign/" target="_blank" rel="noopener"><p class="mono link-text">BY ALEKSANDRA ↗</p></a></header><section class="studio-tool"><h1 class="sr-only">Make your own visual QR code</h1><div class="vqr"><style>.vqr{
+  color-scheme:light;
+  --card:#ECEAF1;--field:#E1DEE8;--field-hover:#D9D5E1;--fill:#CBC6D6;--fill-hover:#C0BBCC;--chip:#FBFAFD;
+  --good:#2f9e57;--warn:#c98a12;--danger:#d9434f;
+  container:vqr/inline-size;width:100%;color:var(--ink);font:var(--fs-ui)/var(--lh-text) var(--sans);letter-spacing:var(--track-body);-webkit-font-smoothing:antialiased;
+}
+.vqr *{box-sizing:border-box}
+.vqr input,.vqr select,.vqr button{font:inherit;color:inherit}
+.vqr button{-webkit-tap-highlight-color:transparent}
+.vqr ::selection{background:var(--ink);color:var(--panel)}
+.vqr :focus-visible{outline:1px solid var(--ink);outline-offset:2px}
+/* Type system: two roles only. Mono = area titles, commands and service info, always 12px uppercase with the site's tracking. Sans = everything else, always 14px: labels stand out by weight, values and hints by colour. */
+.vqr .section h2,.vqr .stagehead strong,.vqr .tabs button,.vqr .segmented button,.vqr .file-sub,.vqr .status,.vqr .value.png-size,.vqr .switch small,.vqr .intro-tag,.vqr .btn{font-family:var(--mono);font-weight:400;font-size:var(--fs-mono);letter-spacing:var(--track-mono);text-transform:uppercase;font-synthesis:none}
+.vqr .badge,.vqr input[type=text]{font-family:var(--mono);font-weight:400;font-synthesis:none}
+.vqr .i{display:block;width:12px;height:12px;flex:none;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat;transition:transform .35s var(--spring)}
+.vqr .i-reset{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6a3.5 3.5 0 1 0 1-2.5M2.5 1.5v2.5H5' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E")}
+.vqr .i-upload{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 8.5V2M3 4.5 6 1.5l3 3M2 10.5h8' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E")}
+.vqr .i-close{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 3l6 6M9 3 3 9' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E")}
+.vqr .i-download{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 1.5v6.5M3 5.5 6 8.5l3-3M2 10.5h8' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E")}
+.vqr .app{width:100%}
+.vqr .layout{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);align-items:start;padding:8px;border-radius:var(--r-lg);background:var(--panel)}
+.vqr .controls{position:sticky;top:32px;height:calc(100svh - 64px);min-height:528px;max-height:944px;overflow:auto;padding:24px;border-radius:var(--r-md);background:var(--card);scrollbar-width:none}
+.vqr .controls::-webkit-scrollbar{display:none}
+.vqr .scroll-thumb{position:absolute;top:0;right:4px;z-index:5;width:4px;border-radius:999px;background:var(--fill);opacity:0;cursor:grab;touch-action:none;transition:opacity .35s,width .2s var(--ease),right .2s var(--ease),background .2s}
+.vqr .scroll-thumb::before{content:"";position:absolute;inset:0 -8px}
+.vqr .controls:hover .scroll-thumb,.vqr .controls.scrolling .scroll-thumb,.vqr .scroll-thumb.dragging{opacity:1}
+.vqr .scroll-thumb:hover,.vqr .scroll-thumb.dragging{width:6px;right:4px;background:var(--fill-hover)}
+.vqr .scroll-thumb.dragging{cursor:grabbing}
+.vqr .controls.no-scroll .scroll-thumb{display:none}
+.vqr .section{padding:24px 0;border-bottom:1px solid var(--line)}
+.vqr .section:first-of-type{padding-top:0}
+.vqr .section:last-of-type{border:0}
+.vqr .section h2{display:flex;align-items:center;gap:8px;margin:0;padding:4px 0;color:var(--ink);cursor:pointer;user-select:none}
+.vqr .section h2>.section-toggle{all:unset;display:flex;align-items:center;gap:8px;flex:1;min-width:0;cursor:pointer}
+.vqr .section h2>.section-toggle:focus-visible{outline:1px solid var(--ink);outline-offset:2px}
+.vqr .section h2 .num{color:var(--muted);transition:transform .4s var(--spring)}
+.vqr .section h2:hover .num{transform:translateX(2px)}
+.vqr .section h2::after{content:"";margin-left:auto;width:7px;height:7px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:translateY(-2px) rotate(45deg);transition:transform .45s var(--ease),border-color .2s}
+.vqr .section h2:hover::after{border-color:var(--ink)}
+.vqr .section.closed h2::after{transform:translateY(1px) rotate(-45deg)}
+.vqr .section-body{display:grid;grid-template-rows:1fr;transition:grid-template-rows .55s var(--ease),opacity .35s}
+.vqr .section-body>div{min-height:0;overflow:hidden;padding:0 8px 8px;margin:0 -8px -8px}
+.vqr .section.closed .section-body{grid-template-rows:0fr;opacity:0}
+.vqr .field{margin-top:16px}
+.vqr .labelrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.vqr .labelrow span:first-child{font-weight:500}
+.vqr .value{display:inline-block;font-family:var(--sans);font-size:var(--fs-ui);font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.vqr .group{margin:24px 0 -4px;font-family:var(--sans);font-size:var(--fs-ui);font-weight:500;color:var(--ink)}
+.vqr .hint{margin:16px 0 0;color:var(--muted);font-size:var(--fs-ui);line-height:var(--lh-text)}
+.vqr .hint-drag{color:var(--ink)}
+.vqr input[type=text]{width:100%;height:40px;border:0;background:var(--field);border-radius:var(--r-sm);padding:0 16px;outline:none;transition:border-color .2s,background .2s,box-shadow .3s var(--ease)}
+.vqr input[type=text]:hover{background:var(--field-hover)}
+.vqr input[type=text]:focus{background:var(--field-hover);box-shadow:0 0 0 1px var(--ink)}
+.vqr .sliders{display:grid;gap:8px;margin-top:16px}
+.vqr .slider{--p:50%}
+.vqr .track{position:relative;height:40px;border-radius:var(--r-sm);background:var(--field);overflow:hidden;isolation:isolate;transition:background .25s,box-shadow .25s}
+.vqr .track::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);background:var(--fill);z-index:-1;transition:width .45s var(--ease),background .25s}
+.vqr .track::after{content:"";position:absolute;top:11px;bottom:11px;left:var(--p);width:2px;margin-left:-1px;border-radius:999px;background:var(--ink);opacity:0;pointer-events:none;transition:left .45s var(--ease),top .3s var(--spring),bottom .3s var(--spring),opacity .25s,background .2s}
+.vqr .ticks{position:absolute;left:0;right:0;bottom:0;height:6px;background:repeating-linear-gradient(90deg,var(--fill) 0 1px,transparent 1px 10%);opacity:0;transform:translateY(3px);transition:opacity .3s,transform .4s var(--ease);pointer-events:none}
+.vqr .track input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;z-index:1;touch-action:pan-y;-webkit-appearance:none;appearance:none}
+.vqr .track input::-webkit-slider-thumb{-webkit-appearance:none;width:1px;height:40px}
+.vqr .track input::-moz-range-thumb{width:1px;height:40px;border:0}
+.vqr .track-label,.vqr .track .value{position:absolute;top:50%;transform:translateY(-50%);pointer-events:none;z-index:2;white-space:nowrap}
+.vqr .track-label{left:16px;font-weight:500;color:var(--muted);transition:transform .35s var(--ease),color .2s}
+.vqr .track .value{right:16px;color:var(--ink);transition:right .35s var(--ease),color .2s}
+.vqr .reset{position:absolute;top:50%;right:8px;z-index:3;display:grid;place-items:center;width:24px;height:24px;margin-top:-12px;border:0;border-radius:var(--r-xs);background:transparent;color:var(--muted);cursor:pointer;opacity:0;transform:scale(.6) rotate(90deg);pointer-events:none;transition:opacity .25s,transform .45s var(--spring),color .2s,background .2s}
+.vqr .reset:hover{color:var(--ink);background:var(--fill)}
+.vqr .reset:hover .i{transform:rotate(-120deg)}
+.vqr .slider.changed .track .value{right:40px}
+.vqr .slider.changed .reset{opacity:1;transform:none;pointer-events:auto}
+.vqr .track:hover{background:var(--field-hover)}
+.vqr .track:hover::before{background:var(--fill-hover)}
+.vqr .track:hover::after{top:10px;bottom:10px;opacity:.7}
+.vqr .track:hover .track-label{color:var(--ink)}
+.vqr .track:hover .ticks{opacity:1;transform:none}
+.vqr .slider.active .track{background:var(--field-hover)}
+.vqr .slider.active .track::before{background:var(--fill-hover)}
+.vqr .slider.active .track::before,.vqr .slider.active .track::after{transition:none}
+.vqr .slider.active .track::after{top:6px;bottom:6px;opacity:1;background:var(--ink)}
+.vqr .slider.active .track-label{transform:translateY(-50%) translateX(2px)}
+.vqr .track:has(input:focus-visible){box-shadow:0 0 0 1px var(--ink)}
+.vqr .segmented{--index:0;--gap:4px;position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:var(--gap);padding:4px;border-radius:999px;background:var(--field)}
+.vqr .segmented::before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px - (var(--n) - 1) * var(--gap)) / var(--n));border-radius:999px;background:var(--chip);transform:translateX(calc(var(--index) * (100% + var(--gap))));transition:transform .45s var(--ease)}
+.vqr .segmented button{position:relative;z-index:1;height:32px;border:0;border-radius:999px;background:transparent;color:var(--muted);cursor:pointer;transition:color .3s,transform .25s var(--spring)}
+.vqr .segmented button:hover{color:var(--ink)}
+.vqr .segmented button:active{transform:scale(.94)}
+.vqr .segmented button[aria-checked=true],.vqr .segmented button[aria-selected=true]{color:var(--ink)}
+.vqr .tabs{display:none}
+.vqr .export-size{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vqr .png-size{color:var(--muted);white-space:nowrap}
+.vqr .switch{display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;user-select:none;transition:opacity .3s}
+.vqr .switch span{font-weight:500}
+.vqr .switch small{margin-left:8px;color:var(--muted)}
+.vqr .switch input{position:absolute;opacity:0;pointer-events:none}
+.vqr .switch i{position:relative;flex:none;width:40px;height:24px;border-radius:999px;background:var(--fill);transition:background .3s}
+.vqr .switch i::after{content:"";position:absolute;top:4px;left:4px;width:16px;height:16px;border-radius:999px;background:var(--chip);transition:transform .45s var(--spring),width .25s var(--ease)}
+.vqr .switch:hover i{background:var(--fill-hover)}
+.vqr .switch:active i::after{width:20px}
+.vqr .switch input:checked+i{background:var(--ink)}
+.vqr .switch input:checked+i::after{transform:translateX(16px)}
+.vqr .switch:active input:checked+i::after{transform:translateX(12px)}
+.vqr .switch input:focus-visible+i{outline:1px solid var(--ink);outline-offset:2px}
+.vqr .switch.disabled{opacity:.35;pointer-events:none}
+.vqr .subject-controls{transition:opacity .35s}
+.vqr .subject-controls.off{opacity:.3;pointer-events:none}
+.vqr .drop{position:relative;height:176px;margin-top:16px;border-radius:var(--r-md);background:var(--field);overflow:hidden;transition:height .6s var(--spring),background .3s,box-shadow .3s,transform .45s var(--spring)}
+.vqr .drop input{position:absolute;inset:0;z-index:2;width:100%;height:100%;opacity:0;cursor:pointer}
+.vqr .drop-idle,.vqr .drop-file{position:absolute;inset:0;transition:opacity .35s,transform .55s var(--ease)}
+.vqr .drop-idle{display:grid;place-content:center;justify-items:center;gap:4px;padding:0 24px;text-align:center}
+.vqr .drop-icon{display:grid;place-items:center;width:40px;height:40px;margin-bottom:16px;border-radius:var(--r-sm);background:var(--chip);color:var(--ink);transition:transform .5s var(--spring),background .3s,color .3s}
+.vqr .drop-idle .roll{font-weight:500}
+.vqr .drop-sub{font-size:var(--fs-ui);color:var(--muted)}
+.vqr .drop:hover,.vqr .drop:focus-within{background:var(--field-hover)}
+.vqr .drop:hover .drop-icon{transform:translateY(-3px)}
+.vqr .drop:hover .drop-icon .i{animation:vqr-nudge 1.2s var(--ease) infinite}
+.vqr .drop:active{transform:scale(.985)}
+.vqr .drop.drag{background:var(--field-hover);transform:scale(1.025)}
+.vqr .drop.drag .drop-icon{transform:translateY(-6px) scale(1.25);background:var(--ink);color:var(--panel)}
+.vqr .drop.drag .roll span{transform:translateY(-50%)}
+.vqr .drop-file{display:grid;grid-template-columns:44px 1fr 32px;gap:16px;align-items:center;padding:0 16px;opacity:0;transform:translateY(16px);pointer-events:none}
+.vqr .drop.has-file{height:72px}
+.vqr .drop.has-file .drop-idle{opacity:0;transform:translateY(-16px)}
+.vqr .drop.has-file .drop-file{opacity:1;transform:none}
+.vqr .thumb{position:relative;width:40px;height:40px;border-radius:var(--r-sm);background:var(--chip)}
+.vqr .thumb img{width:100%;height:100%;border-radius:var(--r-sm);object-fit:cover;opacity:0;transform:scale(.8);transition:opacity .4s,transform .6s var(--spring)}
+.vqr .thumb img.ready{opacity:1;transform:none}
+.vqr .badge{position:absolute;left:-4px;bottom:-4px;padding:0 4px;border-radius:var(--r-xs);background:var(--ink);color:var(--panel);font-size:var(--fs-mono);letter-spacing:var(--track-mono)}
+.vqr .file-meta{display:grid;gap:4px;min-width:0}
+.vqr .file-meta strong{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vqr .file-sub{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vqr .drop.error .file-sub{color:var(--danger)}
+.vqr .bar{height:2px;border-radius:999px;background:var(--chip);overflow:hidden;transition:opacity .3s .2s}
+.vqr .bar i{display:block;height:100%;width:0;background:var(--ink);border-radius:inherit}
+.vqr .drop.loading .bar i{animation:vqr-load .7s var(--ease) forwards}
+.vqr .drop.has-file:not(.loading) .bar{opacity:0;height:0}
+.vqr .remove{position:relative;z-index:3;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--muted);cursor:pointer;pointer-events:auto;transition:color .2s,background .2s,transform .3s var(--spring)}
+.vqr .remove:hover{color:var(--ink);background:var(--fill)}
+.vqr .remove:hover .i{transform:rotate(90deg)}
+.vqr .remove:active{transform:scale(.88)}
+@keyframes vqr-load{from{width:0}to{width:100%}}
+@keyframes vqr-nudge{0%,100%{transform:none}50%{transform:translateY(-2px)}}
+.vqr .stage{position:sticky;top:32px;height:calc(100svh - 64px);min-height:528px;max-height:944px;display:flex;flex-direction:column}
+.vqr .stagehead{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 24px}
+/* first-visit label inside the subject circle; it fades in once the code has built itself */
+.vqr .intro-tag{position:absolute;left:50%;top:50%;z-index:2;padding:4px 16px;border-radius:999px;background:var(--ink);color:var(--panel);white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,calc(-50% + 6px));transition:opacity .45s var(--ease),transform .6s var(--ease)}
+.vqr .intro-tag.on{opacity:1;transform:translate(-50%,-50%)}
+.vqr .status{display:flex;align-items:center;gap:8px;color:var(--muted);text-align:right}
+.vqr .dot{flex:none;width:7px;height:7px;border-radius:50%;background:currentColor;color:var(--warn)}
+.vqr .status.good{visibility:hidden}
+.vqr .status.bad .dot{color:var(--danger)}
+.vqr .status.warn .dot,.vqr .status.bad .dot{animation:vqr-pulse 1.6s ease-out infinite}
+.vqr .canvaswrap{position:relative;flex:1;display:grid;place-items:center;padding:32px;min-height:0}
+.vqr canvas{display:block;max-width:min(100%,680px);max-height:calc(clamp(540px,100svh - 48px,960px) - 186px);width:auto;height:auto;background:#fff;border-radius:var(--r-xs);transition:box-shadow .4s var(--ease)}
+.vqr canvas.pop{animation:vqr-pop .5s var(--ease)}
+.vqr canvas.draggable{cursor:grab;touch-action:none}
+.vqr canvas.dragging{cursor:grabbing}
+.vqr .actions{display:flex;gap:16px;padding:16px 24px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.vqr .actions .segmented{min-width:240px}
+.vqr .actions .format-picker{min-width:136px}
+.vqr canvas.stamp{background:transparent;border-radius:0}
+.vqr .buttons{display:flex;gap:8px;flex-wrap:wrap}
+.vqr .coffee{flex:1 1 100%;display:none;justify-content:flex-end;gap:4px;color:var(--muted);text-decoration:none}
+.vqr .coffee b{font-weight:500;color:var(--ink)}
+.vqr .coffee.show{display:flex;animation:vqr-rise .5s var(--ease) both}
+@media (hover:hover){.vqr .coffee:hover b{text-decoration:underline;text-underline-offset:3px}}
+.vqr .btn{position:relative;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 24px;border:0;border-radius:999px;background:var(--field);color:var(--ink);cursor:pointer;transition:background .25s,color .25s,transform .3s var(--spring)}
+.vqr .btn:hover:not([disabled]){background:var(--fill)}
+.vqr .btn:active:not([disabled]){transform:scale(.95)}
+.vqr .btn .label{white-space:nowrap}
+.vqr .roll{display:block;height:1.5em;overflow:hidden}
+.vqr .roll span{display:block;transition:transform .5s var(--ease)}
+.vqr .roll span::after{content:attr(data-label);display:block}
+.vqr .primary{background:var(--ink);color:var(--panel)}
+.vqr .primary:hover:not([disabled]){background:var(--ink-hover)}
+.vqr .primary:hover .i-download{animation:vqr-drop .7s var(--ease)}
+.vqr .btn.done,.vqr .btn.done:hover{background:var(--good);color:var(--ink)}
+.vqr .btn[disabled]{opacity:.35;cursor:not-allowed}
+.vqr.in .section,.vqr.in .stage{animation:vqr-rise .8s var(--ease) both;animation-delay:calc(.2s + var(--i,0)*.06s)}
+.vqr .value.tick{animation:vqr-tick .35s var(--ease)}
+@keyframes vqr-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes vqr-tick{from{opacity:.3;filter:blur(2px)}to{opacity:1;filter:none}}
+@keyframes vqr-pulse{from{box-shadow:0 0 0 0 currentColor}to{box-shadow:0 0 0 7px transparent}}
+@keyframes vqr-pop{from{transform:scale(.96);opacity:.6}to{transform:none;opacity:1}}
+@keyframes vqr-drop{0%{transform:none}40%{transform:translateY(3px)}70%{transform:translateY(-1px)}100%{transform:none}}
+@media(prefers-reduced-motion:reduce){.vqr *,.vqr *::before,.vqr *::after{animation:none!important;transition:none!important}}
+@container vqr (max-width:900px){
+.vqr .layout{grid-template-columns:1fr}
+.vqr .controls{position:static;height:auto;min-height:0;max-height:none;overflow:visible;padding:16px}
+/* the stage opens up: preview on the lighter panel, the controls as the darker card, the export row at the end; everything scrolls together */
+.vqr .stage{display:contents}
+.vqr .stagehead{order:-3;position:relative;z-index:6;height:48px;padding:16px;background:var(--panel)}
+.vqr .canvaswrap{order:-2;z-index:5;padding:8px 16px 16px}
+.vqr canvas{max-height:min(34svh,280px)}
+.vqr .actions{order:1;padding:16px 0 0}
+.vqr.in .stagehead,.vqr.in .canvaswrap,.vqr.in .actions{animation:vqr-rise .8s var(--ease) both}
+.vqr.wait .stagehead,.vqr.wait .canvaswrap,.vqr.wait .actions{opacity:0}
+/* the three sections become tabs */
+.vqr .tabs{display:grid;margin-bottom:16px}
+.vqr .controls .section{display:none;padding:0;border:0}
+.vqr .controls .section.current{display:block}
+.vqr .controls .section h2{display:none}
+.vqr .section.closed .section-body{grid-template-rows:1fr;opacity:1}
+.vqr .scroll-thumb{display:none}
+.vqr .actions .segmented{min-width:0;flex:1 1 100%}
+.vqr .export-size{flex:1 1 100%}
+.vqr .export-size .segmented{width:100%}
+.vqr .buttons{flex:1 1 100%}
+.vqr .buttons .btn{flex:1;justify-content:center}
+}
+.vqr.wait .section,.vqr.wait .stage{opacity:0}</style><div><div class="app"><div class="layout"><aside class="controls"><section class="section"><h2><span class="num">01</span>Content</h2><div class="field"><label class="labelrow" for="vqr-payload"><span>Link</span><span class="value" id="vqr-density">—</span></label><input id="vqr-payload" type="text" inputmode="url" enterkeyhint="done" autocapitalize="off" autocorrect="off" placeholder="https://" value="https://example.com" spellcheck="false" autocomplete="off"></div></section><section class="section"><h2><span class="num">02</span>Image</h2><div class="drop" id="vqr-drop"><input id="vqr-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg" aria-label="Upload an image"><div class="drop-idle" aria-hidden="true"><i class="drop-icon"><i class="i i-upload"></i></i><strong class="roll"><span data-label="Drop to upload">Drag an image here</span></strong><span class="drop-sub">or click to browse · PNG, JPG, SVG…</span></div><div class="drop-file" aria-live="polite"><span class="thumb"><img id="vqr-thumb" alt=""><b class="badge" id="vqr-fileType"></b></span><span class="file-meta"><strong id="vqr-fileName"></strong><span class="file-sub" id="vqr-fileinfo"></span><span class="bar"><i></i></span></span><button type="button" class="remove" id="vqr-removeImage" aria-label="Remove image"><i class="i i-close"></i></button></div></div><div class="sliders"><div class="slider" data-for="vqr-zoom"><div class="track"><input id="vqr-zoom" type="range" min="0.5" max="3" value="1" step="0.01" aria-label="Zoom"><i class="ticks" aria-hidden="true"></i><span class="track-label">Zoom</span><span class="value" id="vqr-zoomVal">1.00×</span><button class="reset" data-reset="zoom" aria-label="Reset zoom" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-posX"><div class="track"><input id="vqr-posX" type="range" min="-100" max="100" value="0" step="1" aria-label="Position X"><i class="ticks" aria-hidden="true"></i><span class="track-label">Position X</span><span class="value" id="vqr-xVal">0%</span><button class="reset" data-reset="posX" aria-label="Reset position x" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-posY"><div class="track"><input id="vqr-posY" type="range" min="-100" max="100" value="0" step="1" aria-label="Position Y"><i class="ticks" aria-hidden="true"></i><span class="track-label">Position Y</span><span class="value" id="vqr-yVal">0%</span><button class="reset" data-reset="posY" aria-label="Reset position y" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-brightness"><div class="track"><input id="vqr-brightness" type="range" min="0.2" max="2" value="1" step="0.01" aria-label="Brightness"><i class="ticks" aria-hidden="true"></i><span class="track-label">Brightness</span><span class="value" id="vqr-brightVal">1.00×</span><button class="reset" data-reset="brightness" aria-label="Reset brightness" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-contrast"><div class="track"><input id="vqr-contrast" type="range" min="0.2" max="2" value="1" step="0.01" aria-label="Contrast"><i class="ticks" aria-hidden="true"></i><span class="track-label">Contrast</span><span class="value" id="vqr-contrastVal">1.00×</span><button class="reset" data-reset="contrast" aria-label="Reset contrast" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-saturation"><div class="track"><input id="vqr-saturation" type="range" min="0" max="2" value="1" step="0.01" aria-label="Saturation"><i class="ticks" aria-hidden="true"></i><span class="track-label">Saturation</span><span class="value" id="vqr-satVal">1.00×</span><button class="reset" data-reset="saturation" aria-label="Reset saturation" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-imageOpacity"><div class="track"><input id="vqr-imageOpacity" type="range" min="0" max="100" value="100" step="1" aria-label="Opacity"><i class="ticks" aria-hidden="true"></i><span class="track-label">Opacity</span><span class="value" id="vqr-imageVal">100%</span><button class="reset" data-reset="imageOpacity" aria-label="Reset opacity" tabindex="-1"><i class="i i-reset"></i></button></div></div></div></section><section class="section"><h2><span class="num">03</span>Subject</h2><p class="hint">Mark the part of your image that matters most. The dots get lighter there, so it stays visible. <span class="hint-drag">Drag the outline on the preview to move it.</span></p><div class="field"><div class="labelrow"><span>Area</span></div><div class="segmented" id="vqr-shapePicker" role="radiogroup" aria-label="Subject area shape" style="--n:3"><button type="button" role="radio" data-value="ellipse" aria-checked="true">Ellipse</button><button type="button" role="radio" data-value="rect" aria-checked="false">Rectangle</button><button type="button" role="radio" data-value="none" aria-checked="false">Off</button></div><input id="vqr-focusShape" type="hidden" value="ellipse"></div><label class="switch field" id="vqr-showSwitch"><span>Show outline <small>preview only</small></span><input id="vqr-focusShow" type="checkbox" checked><i aria-hidden="true"></i></label><div class="subject-controls"><div class="group">Position</div><div class="sliders"><div class="slider" data-for="vqr-focusX"><div class="track"><input id="vqr-focusX" type="range" min="-50" max="50" value="0" step="1" aria-label="Horizontal"><i class="ticks" aria-hidden="true"></i><span class="track-label">Horizontal</span><span class="value" id="vqr-focusXVal">0%</span><button class="reset" data-reset="focusX" aria-label="Reset horizontal" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-focusY"><div class="track"><input id="vqr-focusY" type="range" min="-50" max="50" value="8" step="1" aria-label="Vertical"><i class="ticks" aria-hidden="true"></i><span class="track-label">Vertical</span><span class="value" id="vqr-focusYVal">8%</span><button class="reset" data-reset="focusY" aria-label="Reset vertical" tabindex="-1"><i class="i i-reset"></i></button></div></div></div><div class="group">Size</div><div class="sliders"><div class="slider" data-for="vqr-focusW"><div class="track"><input id="vqr-focusW" type="range" min="10" max="100" value="58" step="1" aria-label="Width"><i class="ticks" aria-hidden="true"></i><span class="track-label">Width</span><span class="value" id="vqr-focusWVal">58%</span><button class="reset" data-reset="focusW" aria-label="Reset width" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-focusH"><div class="track"><input id="vqr-focusH" type="range" min="10" max="100" value="80" step="1" aria-label="Height"><i class="ticks" aria-hidden="true"></i><span class="track-label">Height</span><span class="value" id="vqr-focusHVal">80%</span><button class="reset" data-reset="focusH" aria-label="Reset height" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-focusFeather"><div class="track"><input id="vqr-focusFeather" type="range" min="0" max="100" value="35" step="1" aria-label="Soft edge"><i class="ticks" aria-hidden="true"></i><span class="track-label">Soft edge</span><span class="value" id="vqr-focusFeatherVal">35%</span><button class="reset" data-reset="focusFeather" aria-label="Reset soft edge" tabindex="-1"><i class="i i-reset"></i></button></div></div></div><div class="group">Dots</div><div class="sliders"><div class="slider" data-for="vqr-focusOpacity"><div class="track"><input id="vqr-focusOpacity" type="range" min="0" max="100" value="40" step="1" aria-label="On the subject"><i class="ticks" aria-hidden="true"></i><span class="track-label">On the subject</span><span class="value" id="vqr-focusOpVal">40%</span><button class="reset" data-reset="focusOpacity" aria-label="Reset on the subject" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-bgOpacity"><div class="track"><input id="vqr-bgOpacity" type="range" min="0" max="100" value="100" step="1" aria-label="On the background"><i class="ticks" aria-hidden="true"></i><span class="track-label">On the background</span><span class="value" id="vqr-bgOpVal">100%</span><button class="reset" data-reset="bgOpacity" aria-label="Reset on the background" tabindex="-1"><i class="i i-reset"></i></button></div></div><div class="slider" data-for="vqr-guard"><div class="track"><input id="vqr-guard" type="range" min="0" max="100" value="50" step="1" aria-label="Scan protection"><i class="ticks" aria-hidden="true"></i><span class="track-label">Scan protection</span><span class="value" id="vqr-guardVal">50%</span><button class="reset" data-reset="guard" aria-label="Reset scan protection" tabindex="-1"><i class="i i-reset"></i></button></div></div></div></div></section></aside><section class="stage"><div class="stagehead"><strong>Preview</strong><div class="status" id="vqr-status"><span class="dot"></span><span id="vqr-statusText">Loading…</span></div></div><div class="canvaswrap"><canvas id="vqr-canvas" width="900" height="900"></canvas><span class="intro-tag" id="vqr-introTag" aria-hidden="true">Your image goes here</span></div><div class="actions"><div class="export-size"><div class="segmented segmented-sm format-picker" id="vqr-formatPicker" role="radiogroup" aria-label="Format" style="--n:2"><button type="button" role="radio" data-value="card" aria-checked="true">Card</button><button type="button" role="radio" data-value="stamp" aria-checked="false">Stamp</button></div><input id="vqr-format" type="hidden" value="card"><div class="segmented segmented-sm" id="vqr-scalePicker" role="radiogroup" aria-label="PNG size" style="--n:5"><button type="button" role="radio" data-value="1" aria-checked="false">1×</button><button type="button" role="radio" data-value="2" aria-checked="false">2×</button><button type="button" role="radio" data-value="4" aria-checked="true">4×</button><button type="button" role="radio" data-value="6" aria-checked="false">6×</button><button type="button" role="radio" data-value="8" aria-checked="false">8×</button></div><span class="value png-size" id="vqr-pngSize" title="Size of the PNG you will download">—</span></div><input id="vqr-scale" type="hidden" value="4"><div class="buttons"><button class="btn primary" id="vqr-downloadPng"><i class="i i-download" aria-hidden="true"></i><span class="label">Download PNG</span></button></div><a class="coffee" id="vqr-coffee" href="https://ko-fi.com/aleksandradesign" target="_blank" rel="noopener">Enjoying it? <b>Buy me a coffee ↗</b></a></div></section></div></div></div></div></section><section class="faq" aria-labelledby="faq-title"><h2 id="faq-title" class="sr-only">Frequently asked questions</h2><div class="faq-list"><div class="faq-item"><h3 class="faq-question"><button type="button" id="faq-q-0" aria-expanded="false" aria-controls="faq-a-0"><span>Is it really free?</span><i class="faq-icon" aria-hidden="true"></i></button></h3><div class="faq-panel" id="faq-a-0" role="region" aria-labelledby="faq-q-0" inert=""><div class="faq-panel-inner"><p class="faq-answer">Yes. No account, no watermark, no subscription and no trial that runs out. You download a clean PNG and it&#x27;s yours.</p></div></div></div><div class="faq-item"><h3 class="faq-question"><button type="button" id="faq-q-1" aria-expanded="false" aria-controls="faq-a-1"><span>Does the QR code expire?</span><i class="faq-icon" aria-hidden="true"></i></button></h3><div class="faq-panel" id="faq-a-1" role="region" aria-labelledby="faq-q-1" inert=""><div class="faq-panel-inner"><p class="faq-answer">No. Your link is written straight into the code and never passes through a server or a redirect, so it keeps working forever, and nobody can track who scans it.</p></div></div></div><div class="faq-item"><h3 class="faq-question"><button type="button" id="faq-q-2" aria-expanded="false" aria-controls="faq-a-2"><span>Can I change the link after printing?</span><i class="faq-icon" aria-hidden="true"></i></button></h3><div class="faq-panel" id="faq-a-2" role="region" aria-labelledby="faq-q-2" inert=""><div class="faq-panel-inner"><p class="faq-answer">No, and that&#x27;s the other side of the same coin: since there&#x27;s no server in the middle, the destination is fixed. Check the link carefully and test the code before you print.</p></div></div></div><div class="faq-item"><h3 class="faq-question"><button type="button" id="faq-q-3" aria-expanded="false" aria-controls="faq-a-3"><span>How do I know it will scan?</span><i class="faq-icon" aria-hidden="true"></i></button></h3><div class="faq-panel" id="faq-a-3" role="region" aria-labelledby="faq-q-3" inert=""><div class="faq-panel-inner"><p class="faq-answer">The tool checks every change with the QR reader built into your browser and warns you when the code is hard to read. It can&#x27;t see your printer or your phone&#x27;s camera, though, so always test the printed code with two different phones.</p></div></div></div><div class="faq-item"><h3 class="faq-question"><button type="button" id="faq-q-4" aria-expanded="false" aria-controls="faq-a-4"><span>Which images work best?</span><i class="faq-icon" aria-hidden="true"></i></button></h3><div class="faq-panel" id="faq-a-4" role="region" aria-labelledby="faq-q-4" inert=""><div class="faq-panel-inner"><p class="faq-answer">A clear central subject, good contrast and a background that&#x27;s neither flat nor too busy. If it says the code isn&#x27;t readable, raise Scan protection or lower the image opacity.</p></div></div></div><div class="faq-item"><h3 class="faq-question"><button type="button" id="faq-q-5" aria-expanded="false" aria-controls="faq-a-5"><span>Are my images uploaded anywhere?</span><i class="faq-icon" aria-hidden="true"></i></button></h3><div class="faq-panel" id="faq-a-5" role="region" aria-labelledby="faq-q-5" inert=""><div class="faq-panel-inner"><p class="faq-answer">No. Your image is read and processed entirely in your browser and never leaves your device. There&#x27;s no upload, no account and no cookies.</p></div></div></div><div class="faq-item"><h3 class="faq-question"><button type="button" id="faq-q-6" aria-expanded="false" aria-controls="faq-a-6"><span>Can I use it for my business?</span><i class="faq-icon" aria-hidden="true"></i></button></h3><div class="faq-panel" id="faq-a-6" role="region" aria-labelledby="faq-q-6" inert=""><div class="faq-panel-inner"><p class="faq-answer">Yes, the codes you make are yours to use, commercially too. Just make sure you have the rights to the image you put inside. The illustrations in the gallery belong to their artists (see Credits).</p></div></div></div></div></section></div></div>
+<script src="/analytics.js" defer></script>
+</body>
+</html>
+
