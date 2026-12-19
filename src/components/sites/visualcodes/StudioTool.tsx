@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Download, RotateCcw, Upload, X } from "lucide-react";
+import { Check, ChevronDown, Download, RotateCcw, Upload, X } from "lucide-react";
+import { getArtworkById } from "@/data/visualcodes/artworks";
 import { Backdrop } from "./Backdrop";
 import { FaqAccordion } from "./FaqAccordion";
 import { StudioSlider } from "./StudioSlider";
@@ -11,7 +13,8 @@ import {
   createQrMatrix,
   DEFAULT_STUDIO_STATE,
   EXPORT_DIMENSIONS,
-  renderVisualQr,
+  extractArtworkFromGalleryCard,
+  renderQrCode,
   type ExportScale,
   type OutputFormat,
   type ReadabilityReport,
@@ -24,9 +27,15 @@ type MobileTab = "content" | "image" | "subject";
 const SCALE_OPTIONS: ExportScale[] = [1, 2, 4, 6, 8];
 
 export function StudioTool() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const artworkParam = searchParams.get("artwork");
+
   const [state, setState] = useState<StudioState>(DEFAULT_STUDIO_STATE);
   const [uploadedImage, setUploadedImage] = useState<HTMLImageElement | null>(null);
   const [imageName, setImageName] = useState<string | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [loadedArtworkParam, setLoadedArtworkParam] = useState<string | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [isDraggingSubject, setIsDraggingSubject] = useState(false);
   const [readability, setReadability] = useState<ReadabilityReport>({
@@ -35,7 +44,7 @@ export function StudioTool() {
     detail: "",
   });
   const [isDownloading, setIsDownloading] = useState(false);
-  const [showCoffee, setShowCoffee] = useState(false);
+  const [exportSuccess, setExportSuccess] = useState<string | null>(null);
 
   const [openSections, setOpenSections] = useState({
     content: true,
@@ -48,6 +57,7 @@ export function StudioTool() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const introDoneRef = useRef(false);
+  const loadedArtworkIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth <= 809.98);
@@ -55,6 +65,61 @@ export function StudioTool() {
     window.addEventListener("resize", checkMobile);
     return () => window.removeEventListener("resize", checkMobile);
   }, []);
+
+  const artworkFromParam = useMemo(() => getArtworkById(artworkParam), [artworkParam]);
+  const isPreloadingArtwork = Boolean(
+    artworkParam && artworkFromParam && loadedArtworkParam !== artworkParam
+  );
+
+  // Preload gallery artwork when ?artwork=<id> is present
+  useEffect(() => {
+    if (!artworkParam || !artworkFromParam) {
+      loadedArtworkIdRef.current = null;
+      return;
+    }
+    if (loadedArtworkIdRef.current === artworkParam) return;
+
+    loadedArtworkIdRef.current = artworkParam;
+    let cancelled = false;
+
+    const rawImg = new Image();
+    rawImg.onload = async () => {
+      try {
+        const cleaned = await extractArtworkFromGalleryCard(rawImg);
+        if (cancelled) return;
+        introDoneRef.current = true;
+        setUploadedImage(cleaned);
+        setImageName(artworkFromParam.title);
+        setImagePreviewUrl(cleaned.src);
+        setState((prev) => ({
+          ...prev,
+          zoom: 1.04,
+          posX: 0,
+          posY: 0,
+          opacity: 100,
+          subjectShape: "ellipse",
+          subjectX: 0,
+          subjectY: 4,
+          subjectWidth: 62,
+          subjectHeight: 74,
+          softEdge: 35,
+          dotsOnSubject: 38,
+          dotsOnBackground: 100,
+          scanProtection: 55,
+        }));
+      } finally {
+        if (!cancelled) setLoadedArtworkParam(artworkParam);
+      }
+    };
+    rawImg.onerror = () => {
+      if (!cancelled) setLoadedArtworkParam(artworkParam);
+    };
+    rawImg.src = artworkFromParam.imageSrc;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [artworkParam, artworkFromParam]);
 
   const matrixInfo = useMemo(() => {
     try {
@@ -67,7 +132,7 @@ export function StudioTool() {
     }
   }, [state.link]);
 
-  // Initial entrance animation on first mount (respects reduced motion)
+  // Initial entrance animation + live preview rendering + readability verification
   useEffect(() => {
     const canvas = canvasRef.current;
     const matrix = matrixInfo.matrix;
@@ -83,14 +148,14 @@ export function StudioTool() {
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (!introDoneRef.current && !reduced) {
+    if (!introDoneRef.current && !reduced && !artworkParam) {
       let rafId = 0;
       let start: number | null = null;
 
       const step = (now: number) => {
         if (start === null) start = now + 150;
         const t = (now - start) / 1000;
-        renderVisualQr(ctx, previewSize, matrix, state, uploadedImage, {
+        renderQrCode(ctx, previewSize, matrix, state, uploadedImage, {
           drawOutline: state.outlineOnly,
           introTime: t,
         });
@@ -98,7 +163,7 @@ export function StudioTool() {
           rafId = requestAnimationFrame(step);
         } else {
           introDoneRef.current = true;
-          renderVisualQr(ctx, previewSize, matrix, state, uploadedImage, {
+          renderQrCode(ctx, previewSize, matrix, state, uploadedImage, {
             drawOutline: state.outlineOnly,
           });
         }
@@ -109,7 +174,7 @@ export function StudioTool() {
     }
 
     introDoneRef.current = true;
-    const { risk } = renderVisualQr(ctx, previewSize, matrix, state, uploadedImage, {
+    const { risk } = renderQrCode(ctx, previewSize, matrix, state, uploadedImage, {
       drawOutline: state.outlineOnly,
     });
 
@@ -123,7 +188,7 @@ export function StudioTool() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [matrixInfo, state, uploadedImage]);
+  }, [matrixInfo, state, uploadedImage, artworkParam]);
 
   const update = useCallback(<K extends keyof StudioState>(key: K, value: StudioState[K]) => {
     introDoneRef.current = true;
@@ -134,13 +199,15 @@ export function StudioTool() {
     if (!file || !file.type.startsWith("image/")) return;
     const reader = new FileReader();
     reader.onload = () => {
+      const dataUrl = String(reader.result);
       const img = new Image();
       img.onload = () => {
         introDoneRef.current = true;
         setUploadedImage(img);
         setImageName(file.name);
+        setImagePreviewUrl(dataUrl);
       };
-      img.src = String(reader.result);
+      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
   }, []);
@@ -148,8 +215,14 @@ export function StudioTool() {
   const clearImage = useCallback(() => {
     setUploadedImage(null);
     setImageName(null);
+    setImagePreviewUrl(null);
+    setLoadedArtworkParam(null);
+    loadedArtworkIdRef.current = null;
     if (fileInputRef.current) fileInputRef.current.value = "";
-  }, []);
+    if (artworkParam) {
+      router.replace("/studio", { scroll: false });
+    }
+  }, [artworkParam, router]);
 
   const handleDownload = useCallback(() => {
     if (!matrixInfo.matrix) return;
@@ -166,7 +239,7 @@ export function StudioTool() {
           setIsDownloading(false);
           return;
         }
-        renderVisualQr(ctx, targetPx, matrix, state, uploadedImage, {
+        renderQrCode(ctx, targetPx, matrix, state, uploadedImage, {
           drawOutline: false,
         });
         exportCanvas.toBlob((blob) => {
@@ -175,10 +248,11 @@ export function StudioTool() {
             const a = document.createElement("a");
             a.href = url;
             const prefix = state.format === "stamp" ? "stamp-" : "";
-            a.download = `visual-qr-${prefix}${targetPx}px.png`;
+            const filename = `qr-code-${prefix}${targetPx}px.png`;
+            a.download = filename;
             a.click();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            setShowCoffee(true);
+            setExportSuccess(filename);
           }
           setIsDownloading(false);
         }, "image/png");
@@ -213,11 +287,17 @@ export function StudioTool() {
           fontWeight: 500,
         }}
       >
-        <label htmlFor="qr-link-input">Link</label>
-        <span className="mono" style={{ color: matrixInfo.error ? "#9a2b2b" : "var(--muted)" }}>
+        <label htmlFor="qr-link-input">Link or text</label>
+        <span
+          className="mono"
+          style={{
+            color: matrixInfo.error ? "#9a2b2b" : "var(--muted)",
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
           {matrixInfo.matrix
             ? `${matrixInfo.matrix.size}×${matrixInfo.matrix.size}${
-                matrixInfo.matrix.size > 33 ? " · shorten the link" : ""
+                matrixInfo.matrix.size > 33 ? " · shorten link" : ""
               }`
             : "too much data"}
         </span>
@@ -227,8 +307,7 @@ export function StudioTool() {
         type="text"
         value={state.link}
         onChange={(e) => update("link", e.target.value)}
-        placeholder="https://"
-        className="mono"
+        placeholder="https://example.com"
         style={{
           width: "100%",
           height: "42px",
@@ -237,7 +316,9 @@ export function StudioTool() {
           border: matrixInfo.error ? "1px solid #d9434f" : "1px solid transparent",
           background: "#eae6f2",
           color: "var(--ink)",
+          fontFamily: "var(--sans)",
           fontSize: "13px",
+          fontWeight: 500,
           outline: "none",
         }}
       />
@@ -278,7 +359,7 @@ export function StudioTool() {
           borderRadius: "var(--r-md)",
           background: isDraggingFile ? "#dfd9ec" : "#eae6f2",
           border: isDraggingFile ? "1.5px dashed var(--ink)" : "1.5px dashed transparent",
-          padding: "24px 16px",
+          padding: imageName ? "14px" : "24px 16px",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -290,28 +371,66 @@ export function StudioTool() {
         }}
       >
         {imageName ? (
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "13px", fontWeight: 500, wordBreak: "break-all" }}>
-              {imageName}
-            </span>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
+              width: "100%",
+              textAlign: "left",
+            }}
+          >
+            {imagePreviewUrl && (
+              <img
+                src={imagePreviewUrl}
+                alt={imageName}
+                style={{
+                  width: "48px",
+                  height: "48px",
+                  borderRadius: "8px",
+                  objectFit: "cover",
+                  flexShrink: 0,
+                  background: "#fff",
+                }}
+              />
+            )}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <p
+                style={{
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  color: "var(--ink)",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {imageName}
+              </p>
+              <p style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
+                {isPreloadingArtwork ? "Preparing artwork..." : "Click or drop to replace"}
+              </p>
+            </div>
             <button
               type="button"
               aria-label="Remove image"
+              title="Remove image"
               onClick={(e) => {
                 e.stopPropagation();
                 clearImage();
               }}
               style={{
-                width: "24px",
-                height: "24px",
+                width: "28px",
+                height: "28px",
                 borderRadius: "999px",
                 background: "#fff",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
+                flexShrink: 0,
               }}
             >
-              <X size={13} />
+              <X size={14} />
             </button>
           </div>
         ) : (
@@ -331,7 +450,7 @@ export function StudioTool() {
             </span>
             <span style={{ fontSize: "14px", fontWeight: 500 }}>Drag an image here</span>
             <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-              or click to browse · PNG, JPG, SVG…
+              or click to browse · PNG, JPG, SVG, WebP
             </span>
           </>
         )}
@@ -445,6 +564,7 @@ export function StudioTool() {
                   borderRadius: "999px",
                   background: active ? "#fff" : "transparent",
                   color: active ? "var(--ink)" : "var(--muted)",
+                  fontWeight: active ? 600 : 500,
                   textTransform: "uppercase",
                   boxShadow: active ? "0 1px 4px rgba(17,17,17,0.08)" : "none",
                 }}
@@ -462,6 +582,7 @@ export function StudioTool() {
           alignItems: "center",
           gap: "8px",
           fontSize: "13px",
+          fontWeight: 500,
           cursor: "pointer",
         }}
       >
@@ -596,18 +717,12 @@ export function StudioTool() {
       <Backdrop />
 
       <header className="header">
-        <Link href="/" className="mono" style={{ textTransform: "uppercase" }}>
-          <span className="link-text">← VISUAL QR CODES</span>
+        <Link href="/" className="mono" style={{ textTransform: "uppercase", fontWeight: 600 }}>
+          <span className="link-text">← QR CODES</span>
         </Link>
-        <a
-          href="https://www.instagram.com/aleksandra.desssign/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mono"
-          style={{ textTransform: "uppercase" }}
-        >
-          <span className="link-text">BY ALEKSANDRA ↗</span>
-        </a>
+        <span className="mono" style={{ color: "var(--muted)", textTransform: "uppercase" }}>
+          QR STUDIO
+        </span>
       </header>
 
       <main className="studio-tool">
@@ -649,7 +764,9 @@ export function StudioTool() {
                     marginBottom: openSections.content ? "12px" : 0,
                   }}
                 >
-                  <span className="mono">01 CONTENT</span>
+                  <span className="mono" style={{ fontWeight: 600 }}>
+                    01 CONTENT
+                  </span>
                   <ChevronDown
                     size={15}
                     style={{
@@ -673,7 +790,9 @@ export function StudioTool() {
                     marginBottom: openSections.image ? "12px" : 0,
                   }}
                 >
-                  <span className="mono">02 IMAGE</span>
+                  <span className="mono" style={{ fontWeight: 600 }}>
+                    02 IMAGE
+                  </span>
                   <ChevronDown
                     size={15}
                     style={{
@@ -697,7 +816,9 @@ export function StudioTool() {
                     marginBottom: openSections.subject ? "12px" : 0,
                   }}
                 >
-                  <span className="mono">03 SUBJECT</span>
+                  <span className="mono" style={{ fontWeight: 600 }}>
+                    03 SUBJECT
+                  </span>
                   <ChevronDown
                     size={15}
                     style={{
@@ -790,7 +911,7 @@ export function StudioTool() {
                       gap: "8px",
                     }}
                   >
-                    <p style={{ color: "#d9434f", fontWeight: 500, fontSize: "18px" }}>
+                    <p style={{ color: "#d9434f", fontWeight: 600, fontSize: "18px" }}>
                       Could not generate the QR code
                     </p>
                     <p style={{ color: "var(--muted)", fontSize: "14px" }}>
@@ -800,7 +921,7 @@ export function StudioTool() {
                 ) : (
                   <canvas
                     ref={canvasRef}
-                    aria-label="Visual QR code preview"
+                    aria-label="QR code preview"
                     onPointerDown={(e) => {
                       if (state.subjectShape === "off") return;
                       setIsDraggingSubject(true);
@@ -825,7 +946,7 @@ export function StudioTool() {
                     }}
                   />
                 )}
-                {!uploadedImage && !matrixInfo.error && (
+                {!uploadedImage && !isPreloadingArtwork && !matrixInfo.error && (
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -838,9 +959,10 @@ export function StudioTool() {
                       background: "var(--ink)",
                       color: "var(--bone)",
                       borderRadius: "999px",
-                      padding: "6px 14px",
+                      padding: "7px 14px",
                       whiteSpace: "nowrap",
                       fontSize: "11px",
+                      fontWeight: 600,
                     }}
                   >
                     YOUR IMAGE GOES HERE
@@ -885,6 +1007,7 @@ export function StudioTool() {
                           borderRadius: "999px",
                           background: active ? "#fff" : "transparent",
                           color: active ? "var(--ink)" : "var(--muted)",
+                          fontWeight: active ? 600 : 500,
                           textTransform: "uppercase",
                         }}
                       >
@@ -945,6 +1068,7 @@ export function StudioTool() {
                           borderRadius: "999px",
                           background: active ? "#fff" : "transparent",
                           color: active ? "var(--ink)" : "var(--muted)",
+                          fontWeight: active ? 600 : 500,
                           textTransform: "uppercase",
                         }}
                       >
@@ -982,6 +1106,7 @@ export function StudioTool() {
                           borderRadius: "999px",
                           background: active ? "#fff" : "transparent",
                           color: active ? "var(--ink)" : "var(--muted)",
+                          fontWeight: active ? 600 : 500,
                         }}
                       >
                         {sc}×
@@ -990,7 +1115,10 @@ export function StudioTool() {
                   })}
                 </div>
 
-                <span className="mono" style={{ color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
+                <span
+                  className="mono"
+                  style={{ color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}
+                >
                   {targetDim} × {targetDim} PX
                 </span>
               </div>
@@ -1011,6 +1139,7 @@ export function StudioTool() {
                   justifyContent: "center",
                   gap: "8px",
                   width: isMobile ? "100%" : "auto",
+                  fontWeight: 600,
                   textTransform: "uppercase",
                   transition: "background-color 0.2s",
                   opacity: isDownloading || matrixInfo.error ? 0.6 : 1,
@@ -1020,26 +1149,23 @@ export function StudioTool() {
                 <span>{isDownloading ? "RENDERING..." : "DOWNLOAD PNG"}</span>
               </button>
 
-              {showCoffee && (
-                <a
-                  href="https://ko-fi.com/aleksandradesign"
-                  target="_blank"
-                  rel="noopener noreferrer"
+              {exportSuccess && (
+                <div
                   className="mono"
+                  role="status"
                   style={{
                     flex: "1 1 100%",
                     display: "flex",
-                    justifyContent: "flex-end",
-                    gap: "4px",
+                    alignItems: "center",
+                    justifyContent: isMobile ? "center" : "flex-end",
+                    gap: "6px",
                     color: "var(--muted)",
-                    animation: "viewerRise 0.5s var(--ease) both",
+                    animation: "viewerRise 0.35s var(--ease) both",
                   }}
                 >
-                  <span>Enjoying this?</span>
-                  <strong style={{ color: "var(--ink)", fontWeight: 500 }}>
-                    Buy me a coffee ↗
-                  </strong>
-                </a>
+                  <Check size={13} />
+                  <span>Saved {exportSuccess}</span>
+                </div>
               )}
             </div>
           </div>

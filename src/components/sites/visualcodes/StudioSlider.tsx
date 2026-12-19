@@ -110,11 +110,12 @@ export function StudioSlider({
           {label}
         </span>
         <span
-          className="mono"
           style={{
             position: "relative",
             zIndex: 1,
             fontSize: "12px",
+            fontWeight: 500,
+            letterSpacing: "0.01em",
             color: "var(--ink)",
             fontVariantNumeric: "tabular-nums",
           }}

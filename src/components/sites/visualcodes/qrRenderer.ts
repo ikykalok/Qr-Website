@@ -386,7 +386,7 @@ export interface RenderResult {
   risk: number;
 }
 
-export function renderVisualQr(
+export function renderQrCode(
   ctx: CanvasRenderingContext2D,
   canvasSize: number,
   matrix: QrMatrixInfo,
@@ -548,7 +548,7 @@ export async function checkQrReadability(
   const bctx = baseCanvas.getContext("2d");
   if (!bctx) return { status: "good", label: "", detail: "" };
 
-  renderVisualQr(bctx, 720, matrix, { ...state, format: "card" }, image, {
+  renderQrCode(bctx, 720, matrix, { ...state, format: "card" }, image, {
     drawOutline: false,
   });
 
@@ -655,4 +655,375 @@ export async function checkQrReadability(
     label: "Estimate · likely unreadable",
     detail: `${pct}% of the dots barely stand out. Raise Scan protection or lower the image opacity.`,
   };
+}
+
+function isDarkPixel(data: Uint8ClampedArray, w: number, x: number, y: number): boolean {
+  const idx = (y * w + x) * 4;
+  return data[idx] < 75 && data[idx + 1] < 75 && data[idx + 2] < 75;
+}
+
+function blendFourSamples(
+  src: Uint8ClampedArray,
+  w: number,
+  px: number,
+  py: number,
+  sxL: number,
+  sxR: number,
+  syT: number,
+  syB: number
+): [number, number, number] {
+  const wL = 1 / (Math.abs(px - sxL) + 1);
+  const wR = 1 / (Math.abs(sxR - px) + 1);
+  const wT = 1 / (Math.abs(py - syT) + 1);
+  const wB = 1 / (Math.abs(syB - py) + 1);
+  const wSum = wL + wR + wT + wB;
+
+  const iL = (py * w + sxL) * 4;
+  const iR = (py * w + sxR) * 4;
+  const iT = (syT * w + px) * 4;
+  const iB = (syB * w + px) * 4;
+
+  return [
+    Math.round((src[iL] * wL + src[iR] * wR + src[iT] * wT + src[iB] * wB) / wSum),
+    Math.round((src[iL + 1] * wL + src[iR + 1] * wR + src[iT + 1] * wT + src[iB + 1] * wB) / wSum),
+    Math.round((src[iL + 2] * wL + src[iR + 2] * wR + src[iT + 2] * wT + src[iB + 2] * wB) / wSum),
+  ];
+}
+
+function fillBoxFromBorder(
+  data: Uint8ClampedArray,
+  w: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+) {
+  const hasLeft = x0 > 0;
+  const hasRight = x1 < w - 1;
+  const hasTop = y0 > 0;
+  const hasBottom = y1 < w - 1;
+  const refL = Math.max(0, x0 - 2);
+  const refR = Math.min(w - 1, x1 + 2);
+  const refT = Math.max(0, y0 - 2);
+  const refB = Math.min(w - 1, y1 + 2);
+
+  for (let py = y0; py <= y1; py++) {
+    for (let px = x0; px <= x1; px++) {
+      let rSum = 0;
+      let gSum = 0;
+      let bSum = 0;
+      let wSum = 0;
+
+      if (hasLeft) {
+        const wt = 1 / (px - refL + 1);
+        const idx = (py * w + refL) * 4;
+        rSum += data[idx] * wt;
+        gSum += data[idx + 1] * wt;
+        bSum += data[idx + 2] * wt;
+        wSum += wt;
+      }
+      if (hasRight) {
+        const wt = 1 / (refR - px + 1);
+        const idx = (py * w + refR) * 4;
+        rSum += data[idx] * wt;
+        gSum += data[idx + 1] * wt;
+        bSum += data[idx + 2] * wt;
+        wSum += wt;
+      }
+      if (hasTop) {
+        const wt = 1 / (py - refT + 1);
+        const idx = (refT * w + px) * 4;
+        rSum += data[idx] * wt;
+        gSum += data[idx + 1] * wt;
+        bSum += data[idx + 2] * wt;
+        wSum += wt;
+      }
+      if (hasBottom) {
+        const wt = 1 / (refB - py + 1);
+        const idx = (refB * w + px) * 4;
+        rSum += data[idx] * wt;
+        gSum += data[idx + 1] * wt;
+        bSum += data[idx + 2] * wt;
+        wSum += wt;
+      }
+
+      if (wSum > 0) {
+        const outIdx = (py * w + px) * 4;
+        data[outIdx] = Math.round(rSum / wSum);
+        data[outIdx + 1] = Math.round(gSum / wSum);
+        data[outIdx + 2] = Math.round(bSum / wSum);
+        data[outIdx + 3] = 255;
+      }
+    }
+  }
+
+  // Smooth inward with a 4-pass box filter inside the filled region
+  const copy = new Uint8ClampedArray(data);
+  for (let pass = 0; pass < 4; pass++) {
+    copy.set(data);
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        let rAcc = 0;
+        let gAcc = 0;
+        let bAcc = 0;
+        let count = 0;
+        for (let dy = -2; dy <= 2; dy++) {
+          const ny = py + dy;
+          if (ny < 0 || ny >= w) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = px + dx;
+            if (nx < 0 || nx >= w) continue;
+            const nIdx = (ny * w + nx) * 4;
+            rAcc += copy[nIdx];
+            gAcc += copy[nIdx + 1];
+            bAcc += copy[nIdx + 2];
+            count++;
+          }
+        }
+        const outIdx = (py * w + px) * 4;
+        data[outIdx] = Math.round(rAcc / count);
+        data[outIdx + 1] = Math.round(gAcc / count);
+        data[outIdx + 2] = Math.round(bAcc / count);
+      }
+    }
+  }
+}
+
+/**
+ * Extracts and cleans the underlying artwork from a pre-rendered gallery QR card
+ * by stripping the quiet-zone margin, erasing embedded QR data dots and timing
+ * bars, and softly filling the finder/alignment corner boxes from neighboring
+ * illustration pixels.
+ */
+export function extractArtworkFromGalleryCard(img: HTMLImageElement): Promise<HTMLImageElement> {
+  return new Promise((resolve) => {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (!w || !h || typeof document === "undefined") {
+      resolve(img);
+      return;
+    }
+
+    const srcCanvas = document.createElement("canvas");
+    srcCanvas.width = w;
+    srcCanvas.height = h;
+    const sctx = srcCanvas.getContext("2d", { willReadFrequently: true });
+    if (!sctx) {
+      resolve(img);
+      return;
+    }
+    sctx.drawImage(img, 0, 0, w, h);
+    const srcPx = sctx.getImageData(0, 0, w, h).data;
+
+    const minRun = Math.max(20, Math.floor(w * 0.08));
+    let topY = -1;
+    let leftX = -1;
+    let rightX = -1;
+    let bottomY = -1;
+
+    for (let y = 0; y < Math.floor(h * 0.28) && topY === -1; y++) {
+      let run = 0;
+      for (let x = 0; x < Math.floor(w * 0.45); x++) {
+        run = isDarkPixel(srcPx, w, x, y) ? run + 1 : 0;
+        if (run >= minRun) {
+          topY = y;
+          break;
+        }
+      }
+    }
+
+    for (let x = 0; x < Math.floor(w * 0.28) && leftX === -1; x++) {
+      let run = 0;
+      for (let y = 0; y < Math.floor(h * 0.45); y++) {
+        run = isDarkPixel(srcPx, w, x, y) ? run + 1 : 0;
+        if (run >= minRun) {
+          leftX = x;
+          break;
+        }
+      }
+    }
+
+    for (let x = w - 1; x >= Math.floor(w * 0.72) && rightX === -1; x--) {
+      let run = 0;
+      for (let y = 0; y < Math.floor(h * 0.45); y++) {
+        run = isDarkPixel(srcPx, w, x, y) ? run + 1 : 0;
+        if (run >= minRun) {
+          rightX = x;
+          break;
+        }
+      }
+    }
+
+    for (let y = h - 1; y >= Math.floor(h * 0.72) && bottomY === -1; y--) {
+      let run = 0;
+      for (let x = 0; x < Math.floor(w * 0.45); x++) {
+        run = isDarkPixel(srcPx, w, x, y) ? run + 1 : 0;
+        if (run >= minRun) {
+          bottomY = y;
+          break;
+        }
+      }
+    }
+
+    if (topY < 0 || leftX < 0 || rightX <= leftX || bottomY <= topY) {
+      resolve(img);
+      return;
+    }
+
+    let finderW = 0;
+    const probeY = Math.min(h - 1, topY + 3);
+    for (let x = leftX; x < Math.floor(w * 0.45); x++) {
+      if (isDarkPixel(srcPx, w, x, probeY)) {
+        finderW++;
+      } else if (finderW > 10) {
+        break;
+      }
+    }
+
+    const mEst = Math.max(4, finderW / 7);
+    const cropW = rightX - leftX + 1;
+    const cropH = bottomY - topY + 1;
+    const rawN = (cropW + cropH) / 2 / mEst;
+    const N = Math.max(21, Math.min(49, 17 + 4 * Math.round((rawN - 17) / 4)));
+
+    const OUT = 660;
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = OUT;
+    outCanvas.height = OUT;
+    const octx = outCanvas.getContext("2d", { willReadFrequently: true });
+    if (!octx) {
+      resolve(img);
+      return;
+    }
+    octx.drawImage(srcCanvas, leftX, topY, cropW, cropH, 0, 0, OUT, OUT);
+
+    const imgData = octx.getImageData(0, 0, OUT, OUT);
+    const data = imgData.data;
+    const orig = new Uint8ClampedArray(data);
+    const m = OUT / N;
+    const centers = getAlignmentCenters(N);
+
+    // Pass 1: clean dot modules outside finder/alignment/timing/format regions
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (isFinderRegion(r, c, N) || isAlignmentRegion(r, c, centers)) continue;
+        if (r === 6 || c === 6 || isFormatRegion(r, c, N) || isVersionRegion(r, c, N)) continue;
+
+        const cx = (c + 0.5) * m;
+        const cy = (r + 0.5) * m;
+        const halfDot = 0.27 * m;
+        const sampleOff = 0.43 * m;
+
+        const sxL = Math.max(0, Math.min(OUT - 1, Math.round(cx - sampleOff)));
+        const sxR = Math.max(0, Math.min(OUT - 1, Math.round(cx + sampleOff)));
+        const syT = Math.max(0, Math.min(OUT - 1, Math.round(cy - sampleOff)));
+        const syB = Math.max(0, Math.min(OUT - 1, Math.round(cy + sampleOff)));
+
+        const xStart = Math.max(0, Math.floor(cx - halfDot));
+        const xEnd = Math.min(OUT - 1, Math.ceil(cx + halfDot));
+        const yStart = Math.max(0, Math.floor(cy - halfDot));
+        const yEnd = Math.min(OUT - 1, Math.ceil(cy + halfDot));
+
+        for (let py = yStart; py <= yEnd; py++) {
+          for (let px = xStart; px <= xEnd; px++) {
+            const [mr, mg, mb] = blendFourSamples(orig, OUT, px, py, sxL, sxR, syT, syB);
+            const idx = (py * OUT + px) * 4;
+            data[idx] = mr;
+            data[idx + 1] = mg;
+            data[idx + 2] = mb;
+          }
+        }
+      }
+    }
+
+    // Pass 2: clean timing bars (row 6 and col 6) and format strips (row 8 and col 8)
+    const dotClean = new Uint8ClampedArray(data);
+    const yAbove = Math.max(0, Math.round(5.65 * m));
+    const yBelow = Math.min(OUT - 1, Math.round(7.35 * m));
+    const hy0 = Math.max(0, Math.floor(5.88 * m));
+    const hy1 = Math.min(OUT - 1, Math.ceil(7.12 * m));
+    const hx0 = Math.floor(8 * m);
+    const hx1 = Math.ceil((N - 8) * m);
+    for (let py = hy0; py <= hy1; py++) {
+      const t = (py - yAbove) / Math.max(1, yBelow - yAbove);
+      for (let px = hx0; px <= hx1; px++) {
+        const iT = (yAbove * OUT + px) * 4;
+        const iB = (yBelow * OUT + px) * 4;
+        const idx = (py * OUT + px) * 4;
+        data[idx] = Math.round(dotClean[iT] * (1 - t) + dotClean[iB] * t);
+        data[idx + 1] = Math.round(dotClean[iT + 1] * (1 - t) + dotClean[iB + 1] * t);
+        data[idx + 2] = Math.round(dotClean[iT + 2] * (1 - t) + dotClean[iB + 2] * t);
+      }
+    }
+
+    const xLeft = Math.max(0, Math.round(5.65 * m));
+    const xRight = Math.min(OUT - 1, Math.round(7.35 * m));
+    const vx0 = Math.max(0, Math.floor(5.88 * m));
+    const vx1 = Math.min(OUT - 1, Math.ceil(7.12 * m));
+    const vy0 = Math.floor(8 * m);
+    const vy1 = Math.ceil((N - 8) * m);
+    for (let py = vy0; py <= vy1; py++) {
+      for (let px = vx0; px <= vx1; px++) {
+        const t = (px - xLeft) / Math.max(1, xRight - xLeft);
+        const iL = (py * OUT + xLeft) * 4;
+        const iR = (py * OUT + xRight) * 4;
+        const idx = (py * OUT + px) * 4;
+        data[idx] = Math.round(dotClean[iL] * (1 - t) + dotClean[iR] * t);
+        data[idx + 1] = Math.round(dotClean[iL + 1] * (1 - t) + dotClean[iR + 1] * t);
+        data[idx + 2] = Math.round(dotClean[iL + 2] * (1 - t) + dotClean[iR + 2] * t);
+      }
+    }
+
+    // Format strips (row 8 under top finders, col 8 beside left finders)
+    const fmtRefY = Math.min(OUT - 1, Math.round(9.35 * m));
+    const fmtY0 = Math.max(0, Math.floor(7.9 * m));
+    const fmtY1 = Math.min(OUT - 1, Math.ceil(9.1 * m));
+    for (let py = fmtY0; py <= fmtY1; py++) {
+      for (let px = 0; px < OUT; px++) {
+        if (px <= Math.ceil(9.1 * m) || px >= Math.floor((N - 8.1) * m)) {
+          const srcIdx = (fmtRefY * OUT + px) * 4;
+          const idx = (py * OUT + px) * 4;
+          data[idx] = dotClean[srcIdx];
+          data[idx + 1] = dotClean[srcIdx + 1];
+          data[idx + 2] = dotClean[srcIdx + 2];
+        }
+      }
+    }
+    const fmtRefX = Math.min(OUT - 1, Math.round(9.35 * m));
+    const fmtX0 = Math.max(0, Math.floor(7.9 * m));
+    const fmtX1 = Math.min(OUT - 1, Math.ceil(9.1 * m));
+    for (let py = 0; py < OUT; py++) {
+      if (py <= Math.ceil(9.1 * m) || py >= Math.floor((N - 8.1) * m)) {
+        const srcIdx = (py * OUT + fmtRefX) * 4;
+        for (let px = fmtX0; px <= fmtX1; px++) {
+          const idx = (py * OUT + px) * 4;
+          data[idx] = dotClean[srcIdx];
+          data[idx + 1] = dotClean[srcIdx + 1];
+          data[idx + 2] = dotClean[srcIdx + 2];
+        }
+      }
+    }
+
+    // Pass 3: fill 3 finder corner boxes (8x8 modules) and alignment boxes (5x5 + 0.35m halo)
+    const fEnd = Math.min(OUT - 1, Math.ceil(8.05 * m));
+    const fStartR = Math.max(0, Math.floor((N - 8.05) * m));
+    fillBoxFromBorder(data, OUT, 0, 0, fEnd, fEnd);
+    fillBoxFromBorder(data, OUT, fStartR, 0, OUT - 1, fEnd);
+    fillBoxFromBorder(data, OUT, 0, fStartR, fEnd, OUT - 1);
+
+    for (const [ar, ac] of centers) {
+      const ax0 = Math.max(0, Math.floor((ac - 2.4) * m));
+      const ay0 = Math.max(0, Math.floor((ar - 2.4) * m));
+      const ax1 = Math.min(OUT - 1, Math.ceil((ac + 3.4) * m));
+      const ay1 = Math.min(OUT - 1, Math.ceil((ar + 3.4) * m));
+      fillBoxFromBorder(data, OUT, ax0, ay0, ax1, ay1);
+    }
+
+    octx.putImageData(imgData, 0, 0);
+
+    const cleanedImg = new Image();
+    cleanedImg.onload = () => resolve(cleanedImg);
+    cleanedImg.onerror = () => resolve(img);
+    cleanedImg.src = outCanvas.toDataURL("image/png");
+  });
 }

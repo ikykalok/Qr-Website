@@ -6,37 +6,42 @@ const FAQ_ITEMS = [
   {
     question: "Is it really free?",
     answer:
-      "Yes. No account, no watermark, no subscription and no trial that runs out. You download a clean PNG and it's yours.",
+      "Yes. No account, no watermark, no subscription and no trial limit. Create as many QR codes as you like in Studio and download clean high-resolution PNG files.",
   },
   {
     question: "Does the QR code expire?",
     answer:
-      "No. Your link is written straight into the code and never passes through a server or a redirect, so it keeps working forever, and nobody can track who scans it.",
+      "No. Your link or text is encoded directly into the QR code without passing through any server or redirect, so it keeps working permanently and never tracks scans.",
+  },
+  {
+    question: "Can I use my own image or edit an existing design?",
+    answer:
+      "Both. Drag and drop any image into Studio, or open any QR code from the gallery and click Edit this to load and customize its artwork directly with your own link, framing, and filters.",
   },
   {
     question: "Can I change the link after printing?",
     answer:
-      "No, and that's the other side of the same coin: since there's no server in the middle, the destination is fixed. Check the link carefully and test the code before you print.",
+      "No—because there is no middleman server, the destination is baked straight into the QR code pattern. Double-check your link and test scanning before printing.",
   },
   {
-    question: "How do I know it will scan?",
+    question: "Will my QR code actually scan?",
     answer:
-      "The tool checks every change with the QR reader built into your browser and warns you when the code is hard to read. It can't see your printer or your phone's camera, though, so always test the printed code with two different phones.",
+      "Studio runs a live readability check after every adjustment and warns you if dots become hard to decode. Still, always test the exported PNG on two different phone cameras before printing.",
   },
   {
     question: "Which images work best?",
     answer:
-      "A clear central subject, good contrast and a background that's neither flat nor too busy. If it says the code isn't readable, raise Scan protection or lower the image opacity.",
+      "Images with a clear central subject, balanced contrast, and clean edges work best. Use the Subject area controls to keep key details light while raising Scan protection on the background.",
   },
   {
     question: "Are my images uploaded anywhere?",
     answer:
-      "No. Your image is read and processed entirely in your browser and never leaves your device. There's no upload, no account and no cookies.",
+      "No. Every QR code is generated and rendered 100% client-side inside your browser. Your images and links never leave your device.",
   },
   {
-    question: "Can I use it for my business?",
+    question: "Can I use exported QR codes commercially?",
     answer:
-      "Yes, the codes you make are yours to use, commercially too. Just make sure you have the rights to the image you put inside. The illustrations in the gallery belong to their artists (see Credits).",
+      "Yes. Any QR code you export from Studio is yours to use for personal or commercial projects—just make sure you have the rights to any custom image you supply.",
   },
 ];
 

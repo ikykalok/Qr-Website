@@ -1,14 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ARTWORKS, type ArtworkItem } from "@/data/visualcodes/artworks";
 import { Backdrop } from "./Backdrop";
 
-type GalleryMode = "spiral" | "orbit";
+type GalleryMode = "spiral" | "orbit" | "helix" | "tunnel" | "wave";
+
+const MODES: { id: GalleryMode; label: string }[] = [
+  { id: "spiral", label: "Spiral" },
+  { id: "orbit", label: "Orbit" },
+  { id: "helix", label: "Helix" },
+  { id: "tunnel", label: "Tunnel" },
+  { id: "wave", label: "Wave" },
+];
 
 const RINGS = 5;
 const PER_RING = 12;
+const TOTAL_CARDS = RINGS * PER_RING;
 const ITEM_SIZE = 100;
 const AUTO_ROTATE_DEG = 4.6;
 const DEPTH_FOG = 0.55;
@@ -20,6 +30,8 @@ const ORBIT_RADIUS_FACTOR = 0.8;
 const ORBIT_ZOOM_MIN = -0.45;
 const ORBIT_ZOOM_MAX = 0.85;
 const ORBIT_ZOOM_DEFAULT = -0.3;
+const GENERIC_ZOOM_MIN = -0.55;
+const GENERIC_ZOOM_MAX = 0.45;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const FRONT_RES_MULT = 2;
 const HOVER_SLOWDOWN = 0.35;
@@ -30,8 +42,13 @@ const PARALLAX_CAMERA = 18;
 const PARALLAX_TITLE = 6;
 const DEPTH_JITTER = 0.4;
 
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 function wrapMod(val: number, mod: number): number {
@@ -60,6 +77,7 @@ function getResponsiveConfig(width: number) {
 }
 
 interface GalleryCard {
+  index: number;
   row: number;
   slot: number;
   globeY: number;
@@ -74,7 +92,145 @@ interface GalleryCard {
   floatTilt: number;
 }
 
+interface LayoutMetrics {
+  cfg: ReturnType<typeof getResponsiveConfig>;
+  perspective: number;
+  unit: number;
+  cardSize: number;
+  ringRadius: number;
+  spiralRadius: number;
+  orbitRadius: number;
+  totalHeight: number;
+  ringBaseY: number[];
+  cards: GalleryCard[];
+  initialRotation: number;
+}
+
+interface AnimState {
+  rotation: number;
+  spinBoost: number;
+  scroll: number;
+  scrollTarget: number;
+  orbitZoom: number;
+  orbitZoomTarget: number;
+  zoomOffset: number;
+  zoomOffsetTarget: number;
+  speedFactor: number;
+  pointerX: number;
+  pointerY: number;
+  parallaxX: number;
+  parallaxY: number;
+  hoveredCard: HTMLDivElement | null;
+  touchY: number | null;
+  touchX: number | null;
+}
+
+interface ModePoint {
+  x: number;
+  y: number;
+  z: number;
+  depth: number;
+  reach: number;
+  scale: number;
+  extraOpacity: number;
+}
+
+function computeSingleModePos(
+  mode: GalleryMode,
+  card: GalleryCard,
+  st: AnimState,
+  layout: LayoutMetrics
+): ModePoint {
+  if (mode === "spiral") {
+    const sAngle = card.spiralAngle + st.rotation;
+    const sRad = (layout.spiralRadius + card.depth) * layout.unit;
+    const ringY =
+      wrapMod(
+        layout.ringBaseY[card.row] + st.scroll + layout.totalHeight / 2,
+        layout.totalHeight
+      ) -
+      layout.totalHeight / 2;
+    const x = Math.sin(sAngle) * sRad;
+    const y = (ringY - card.spiralOffsetY) * layout.unit;
+    const depth = Math.cos(sAngle) * sRad;
+    const z = depth + st.zoomOffset * layout.perspective;
+    return { x, y, z, depth, reach: sRad, scale: SPIRAL_SCALE, extraOpacity: 1 };
+  }
+
+  if (mode === "orbit") {
+    const gAngle = card.globeAngle + st.rotation;
+    const gRad = (layout.orbitRadius + card.depth) * layout.unit;
+    const x = Math.sin(gAngle) * card.globeRadius * gRad;
+    const y = -card.globeY * gRad;
+    const depth = Math.cos(gAngle) * card.globeRadius * gRad;
+    const z = depth + st.orbitZoom * layout.perspective;
+    return { x, y, z, depth, reach: gRad, scale: 1, extraOpacity: 1 };
+  }
+
+  if (mode === "helix") {
+    const strand = card.index % 2;
+    const step = Math.floor(card.index / 2);
+    const totalSteps = TOTAL_CARDS / 2;
+    const helixHeight = layout.totalHeight * 1.45;
+    const baseY = (step / totalSteps - 0.5) * helixHeight;
+    const wrappedY =
+      wrapMod(baseY + st.scroll * 1.15 + helixHeight / 2, helixHeight) - helixHeight / 2;
+    const angle = step * 0.44 + strand * Math.PI + st.rotation * 1.1;
+    const hRad = (layout.ringRadius * 0.8 + card.depth * 0.6) * layout.unit;
+    const x = Math.sin(angle) * hRad;
+    const y = wrappedY * layout.unit;
+    const depth = Math.cos(angle) * hRad;
+    const z = depth + st.zoomOffset * layout.perspective;
+    return { x, y, z, depth, reach: hRad, scale: 1.12, extraOpacity: 1 };
+  }
+
+  if (mode === "tunnel") {
+    const zProgress = wrapMod(card.row / RINGS + st.scroll * 0.045, 1);
+    const zWorld = (-2.15 + zProgress * 2.7) * layout.perspective;
+    const tAngle =
+      (card.slot / PER_RING) * Math.PI * 2 + card.row * 0.28 + st.rotation * 0.7;
+    const radialJitter = card.slot % 2 === 0 ? 0.32 : -0.22;
+    const tRad =
+      (layout.ringRadius * 1.02 + radialJitter + card.depth * 0.5) * layout.unit;
+    const x = Math.sin(tAngle) * tRad;
+    const y = Math.cos(tAngle) * tRad * 0.78;
+    const z = zWorld + st.zoomOffset * layout.perspective * 0.65;
+    const depth = z + 0.12 * layout.perspective;
+    const extraOpacity =
+      smoothstep(0, 0.14, zProgress) * (1 - smoothstep(0.84, 1, zProgress));
+    return { x, y, z, depth, reach: tRad, scale: 1.08, extraOpacity };
+  }
+
+  // "wave" — 3D kinetic sinusoidal ribbon
+  const rows = 3;
+  const cols = TOTAL_CARDS / rows; // 20
+  const row = card.index % rows;
+  const col = Math.floor(card.index / rows);
+  const u = wrapMod(col / cols + st.scroll * 0.028 + st.rotation * 0.055, 1);
+  const spreadX = layout.ringRadius * 2.55 * layout.unit;
+  const x = (u - 0.5) * spreadX;
+  const phase = (u - 0.5) * Math.PI * 2.6 + row * 1.05 + st.rotation * 0.65;
+  const y =
+    ((row - 1) * layout.cfg.rowSpacing * 0.54 +
+      Math.sin(phase) * layout.cfg.rowSpacing * 0.38) *
+    layout.unit;
+  const reach = layout.ringRadius * 0.72 * layout.unit;
+  const depth = Math.cos(phase) * (layout.ringRadius * 0.68 + card.depth * 0.45) * layout.unit;
+  const z = depth + st.zoomOffset * layout.perspective;
+  const edgeDist = Math.min(u, 1 - u);
+  const extraOpacity = clamp(edgeDist / 0.085, 0, 1);
+  return { x, y, z, depth, reach, scale: 1.08, extraOpacity };
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return target.isContentEditable;
+}
+
 export function GalleryHome() {
+  const router = useRouter();
   const [mode, setMode] = useState<GalleryMode>("spiral");
   const [aboutOpen, setAboutOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
@@ -83,6 +239,7 @@ export function GalleryHome() {
   const [cursorVisible, setCursorVisible] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const viewerRef = useRef<HTMLDivElement | null>(null);
   const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const ringRefs = useRef<(HTMLDivElement | null)[]>([]);
   const cardRefs = useRef<{ back: (HTMLDivElement | null)[]; front: (HTMLDivElement | null)[] }>({
@@ -92,27 +249,39 @@ export function GalleryHome() {
   const titleWrapRef = useRef<HTMLDivElement | null>(null);
   const cursorRef = useRef<HTMLDivElement | null>(null);
 
-  const modeRef = useRef<number>(1);
-  const targetModeRef = useRef<number>(1);
+  const modeWeightsRef = useRef<number[]>([1, 0, 0, 0, 0]);
+  const targetModeIdxRef = useRef<number>(0);
+  const pressedKeysRef = useRef<Set<string>>(new Set());
+  const activeIndexRef = useRef<number | null>(null);
 
   useEffect(() => {
-    targetModeRef.current = mode === "spiral" ? 1 : 0;
+    targetModeIdxRef.current = MODES.findIndex((m) => m.id === mode);
   }, [mode]);
 
-  const animStateRef = useRef({
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+    if (activeIndex !== null) {
+      pressedKeysRef.current.clear();
+    }
+  }, [activeIndex]);
+
+  const animStateRef = useRef<AnimState>({
     rotation: 0,
     spinBoost: 0,
     scroll: 0,
     scrollTarget: 0,
-    zoom: ORBIT_ZOOM_DEFAULT,
-    zoomTarget: ORBIT_ZOOM_DEFAULT,
+    orbitZoom: ORBIT_ZOOM_DEFAULT,
+    orbitZoomTarget: ORBIT_ZOOM_DEFAULT,
+    zoomOffset: 0,
+    zoomOffsetTarget: 0,
     speedFactor: 1,
     pointerX: 0,
     pointerY: 0,
     parallaxX: 0,
     parallaxY: 0,
-    hoveredCard: null as HTMLDivElement | null,
-    touchY: null as number | null,
+    hoveredCard: null,
+    touchY: null,
+    touchX: null,
   });
 
   useEffect(() => {
@@ -131,7 +300,7 @@ export function GalleryHome() {
     return () => ro.disconnect();
   }, []);
 
-  const layout = useMemo(() => {
+  const layout = useMemo<LayoutMetrics>(() => {
     const cfg = getResponsiveConfig(viewport.width);
     const perspective = viewport.height / 2 / Math.tan((cfg.fov * Math.PI) / 360);
     const unit = perspective / cfg.cameraDistance;
@@ -154,8 +323,9 @@ export function GalleryHome() {
       for (let s = 0; s < PER_RING; s++) {
         const crng = createRng(r * 131 + s * 977 + 5);
         const idx = r * PER_RING + s;
-        const globeY = 1 - (2 * (idx + 0.5)) / (RINGS * PER_RING);
+        const globeY = 1 - (2 * (idx + 0.5)) / TOTAL_CARDS;
         cards.push({
+          index: idx,
           row: r,
           slot: s,
           globeY,
@@ -187,49 +357,58 @@ export function GalleryHome() {
     };
   }, [viewport.width, viewport.height]);
 
-  const computeCardPos = useCallback(
-    (card: GalleryCard, rot: number, blend = modeRef.current) => {
-      const sAngle = card.spiralAngle + rot;
-      const sRad = (layout.spiralRadius + card.depth) * layout.unit;
-      const gAngle = card.globeAngle + rot;
-      const gRad = (layout.orbitRadius + card.depth) * layout.unit;
+  const computeBlendedPos = useCallback(
+    (card: GalleryCard): ModePoint => {
+      const weights = modeWeightsRef.current;
+      const st = animStateRef.current;
+      let x = 0;
+      let y = 0;
+      let z = 0;
+      let depth = 0;
+      let reach = 0;
+      let scale = 0;
+      let extraOpacity = 0;
 
-      const x = lerp(Math.sin(gAngle) * card.globeRadius * gRad, Math.sin(sAngle) * sRad, blend);
-      const y = lerp(-card.globeY * gRad, -card.spiralOffsetY * layout.unit, blend);
-      const depth = lerp(Math.cos(gAngle) * card.globeRadius * gRad, Math.cos(sAngle) * sRad, blend);
-      const z = depth + animStateRef.current.zoom * layout.perspective * (1 - blend);
-      const reach = lerp(gRad, sRad, blend);
+      for (let i = 0; i < MODES.length; i++) {
+        const w = weights[i];
+        if (w <= 0.0005) continue;
+        const pt = computeSingleModePos(MODES[i].id, card, st, layout);
+        x += pt.x * w;
+        y += pt.y * w;
+        z += pt.z * w;
+        depth += pt.depth * w;
+        reach += pt.reach * w;
+        scale += pt.scale * w;
+        extraOpacity += pt.extraOpacity * w;
+      }
 
-      return { x, y, z, depth, reach };
+      return { x, y, z, depth, reach: Math.max(1, reach), scale, extraOpacity };
     },
     [layout]
   );
 
-  const formatCardTransform = useCallback(
-    (card: GalleryCard, layer: "back" | "front", rot: number, blend = modeRef.current) => {
-      const p = computeCardPos(card, rot, blend);
-      const resMult = layer === "front" ? FRONT_RES_MULT : 1;
-      const scale = lerp(1, SPIRAL_SCALE, blend) / resMult;
-      return `translate3d(${p.x.toFixed(2)}px, ${p.y.toFixed(2)}px, ${p.z.toFixed(2)}px) scale(${scale.toFixed(4)})`;
-    },
-    [computeCardPos]
-  );
-
-  const computeFog = useCallback(
-    (card: GalleryCard, rot: number) => {
-      const { depth, reach } = computeCardPos(card, rot);
-      const norm = Math.min(1, Math.max(0, (1 - depth / reach) / 2));
-      const orbitFade =
-        1 -
-        Math.min(
-          1,
-          Math.max(0, (animStateRef.current.zoom - ORBIT_ZOOM_DEFAULT) / (ORBIT_ZOOM_MAX * 0.6 - ORBIT_ZOOM_DEFAULT))
-        ) *
-          (1 - modeRef.current);
-      return Math.round(DEPTH_FOG * orbitFade * Math.pow(norm, 1.5) * 12) / 12;
-    },
-    [computeCardPos]
-  );
+  const openMostCenteredCard = useCallback(() => {
+    const st = animStateRef.current;
+    if (st.hoveredCard) {
+      const idxAttr = st.hoveredCard.getAttribute("data-source-index");
+      if (idxAttr !== null) {
+        setActiveIndex(Number(idxAttr));
+        return;
+      }
+    }
+    let bestCard = layout.cards[0];
+    let bestScore = Infinity;
+    for (const card of layout.cards) {
+      const pos = computeBlendedPos(card);
+      if (pos.depth < 0) continue;
+      const dist = Math.hypot(pos.x, pos.y) - pos.depth * 0.25;
+      if (dist < bestScore) {
+        bestScore = dist;
+        bestCard = card;
+      }
+    }
+    setActiveIndex(bestCard.sourceIndex);
+  }, [layout, computeBlendedPos]);
 
   const closeViewer = useCallback(() => {
     setClosingViewer(true);
@@ -246,8 +425,19 @@ export function GalleryHome() {
     });
   }, []);
 
+  // Focus viewer modal when opened so Enter/Arrow keys work cleanly inside Lightbox
+  useEffect(() => {
+    if (activeIndex !== null) {
+      viewerRef.current?.focus({ preventScroll: true });
+    }
+  }, [activeIndex]);
+
+  // Global keyboard handler (Lightbox + 3D Gallery hotkeys & held-key state)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isEditableElement(e.target)) return;
+
       if (activeIndex !== null) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -258,16 +448,77 @@ export function GalleryHome() {
         } else if (e.key === "ArrowRight") {
           e.preventDefault();
           stepViewer(1);
+        } else if (e.key === "Enter") {
+          const activeEl = document.activeElement as HTMLElement | null;
+          if (!activeEl || activeEl === viewerRef.current || activeEl === document.body) {
+            e.preventDefault();
+            const artwork = ARTWORKS[activeIndex];
+            if (artwork) {
+              router.push(`/studio?artwork=${artwork.id}`);
+            }
+          }
         }
         return;
       }
+
       if (e.key === "Escape" && aboutOpen) {
+        e.preventDefault();
         setAboutOpen(false);
+        return;
       }
+
+      if (e.key >= "1" && e.key <= "5") {
+        const idx = Number(e.key) - 1;
+        const target = MODES[idx];
+        if (target) {
+          e.preventDefault();
+          setMode(target.id);
+        }
+        return;
+      }
+
+      if (
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight" ||
+        e.key === "PageUp" ||
+        e.key === "PageDown"
+      ) {
+        e.preventDefault();
+      }
+
+      if (
+        (e.key === "Enter" || e.key === " ") &&
+        (document.activeElement === document.body || document.activeElement === stageRef.current)
+      ) {
+        e.preventDefault();
+        openMostCenteredCard();
+        return;
+      }
+
+      pressedKeysRef.current.add(e.key.toLowerCase());
+      pressedKeysRef.current.add(e.key);
     };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      pressedKeysRef.current.delete(e.key.toLowerCase());
+      pressedKeysRef.current.delete(e.key);
+    };
+
+    const onBlur = () => {
+      pressedKeysRef.current.clear();
+    };
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeIndex, aboutOpen, closeViewer, stepViewer]);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [activeIndex, aboutOpen, closeViewer, stepViewer, router, openMostCenteredCard]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
@@ -303,6 +554,76 @@ export function GalleryHome() {
       lastNow = now;
 
       const st = animStateRef.current;
+      const keys = pressedKeysRef.current;
+
+      // Apply continuous smooth keyboard motion
+      if (activeIndexRef.current === null && keys.size > 0) {
+        const up = keys.has("ArrowUp") || keys.has("w") || keys.has("PageUp");
+        const down = keys.has("ArrowDown") || keys.has("s") || keys.has("PageDown");
+        const left = keys.has("ArrowLeft") || keys.has("a");
+        const right = keys.has("ArrowRight") || keys.has("d");
+        const zoomIn = keys.has("+") || keys.has("=");
+        const zoomOut = keys.has("-") || keys.has("_");
+
+        const fastBoost = keys.has("PageUp") || keys.has("PageDown") ? 1.85 : 1;
+        const isOrbitDominant = modeWeightsRef.current[1] > 0.5;
+
+        if (down) {
+          if (isOrbitDominant) {
+            st.orbitZoomTarget = clamp(
+              st.orbitZoomTarget + 0.9 * dt * fastBoost,
+              ORBIT_ZOOM_MIN,
+              ORBIT_ZOOM_MAX
+            );
+          } else {
+            st.scrollTarget -= 5.8 * dt * fastBoost;
+          }
+          st.spinBoost = clamp(st.spinBoost + 1.8 * dt, -2.4, 2.4);
+        }
+        if (up) {
+          if (isOrbitDominant) {
+            st.orbitZoomTarget = clamp(
+              st.orbitZoomTarget - 0.9 * dt * fastBoost,
+              ORBIT_ZOOM_MIN,
+              ORBIT_ZOOM_MAX
+            );
+          } else {
+            st.scrollTarget += 5.8 * dt * fastBoost;
+          }
+          st.spinBoost = clamp(st.spinBoost - 1.8 * dt, -2.4, 2.4);
+        }
+        if (right) {
+          st.rotation += 1.45 * dt;
+          st.spinBoost = clamp(st.spinBoost + 2.2 * dt, -2.6, 2.6);
+        }
+        if (left) {
+          st.rotation -= 1.45 * dt;
+          st.spinBoost = clamp(st.spinBoost - 2.2 * dt, -2.6, 2.6);
+        }
+        if (zoomIn) {
+          if (isOrbitDominant) {
+            st.orbitZoomTarget = clamp(st.orbitZoomTarget + 0.85 * dt, ORBIT_ZOOM_MIN, ORBIT_ZOOM_MAX);
+          } else {
+            st.zoomOffsetTarget = clamp(
+              st.zoomOffsetTarget + 0.65 * dt,
+              GENERIC_ZOOM_MIN,
+              GENERIC_ZOOM_MAX
+            );
+          }
+        }
+        if (zoomOut) {
+          if (isOrbitDominant) {
+            st.orbitZoomTarget = clamp(st.orbitZoomTarget - 0.85 * dt, ORBIT_ZOOM_MIN, ORBIT_ZOOM_MAX);
+          } else {
+            st.zoomOffsetTarget = clamp(
+              st.zoomOffsetTarget - 0.65 * dt,
+              GENERIC_ZOOM_MIN,
+              GENERIC_ZOOM_MAX
+            );
+          }
+        }
+      }
+
       const scrollEase = 1 - Math.exp(-10 * dt);
       const dScroll = (st.scrollTarget - st.scroll) * scrollEase;
       const parallaxEase = 1 - Math.exp(-4 * dt);
@@ -323,36 +644,57 @@ export function GalleryHome() {
       st.speedFactor += (targetSpeed - st.speedFactor) * (1 - Math.exp(-2.5 * dt));
       st.rotation += (baseRotSpeed + st.spinBoost) * st.speedFactor * dt;
       st.scroll += dScroll;
-      st.zoom += (st.zoomTarget - st.zoom) * (1 - Math.exp(-4 * dt));
+      st.orbitZoom += (st.orbitZoomTarget - st.orbitZoom) * (1 - Math.exp(-5 * dt));
+      st.zoomOffset += (st.zoomOffsetTarget - st.zoomOffset) * (1 - Math.exp(-5 * dt));
       st.spinBoost *= Math.pow(0.92, dt * 60);
 
-      const ringYs = layout.ringBaseY.map(
-        (by) => wrapMod(by + st.scroll + layout.totalHeight / 2, layout.totalHeight) - layout.totalHeight / 2
-      );
+      // Update per-mode morph weights smoothly
+      const targetIdx = targetModeIdxRef.current;
+      const weights = modeWeightsRef.current;
+      const blendRate = 1 - Math.exp(-3.8 * dt);
+      let weightSum = 0;
+      for (let i = 0; i < MODES.length; i++) {
+        const target = i === targetIdx ? 1 : 0;
+        weights[i] += (target - weights[i]) * blendRate;
+        if (Math.abs(target - weights[i]) < 0.0008) weights[i] = target;
+        weightSum += weights[i];
+      }
+      if (weightSum > 0) {
+        for (let i = 0; i < MODES.length; i++) weights[i] /= weightSum;
+      }
+
+      const camTransform = `translate3d(${(-st.parallaxX * PARALLAX_CAMERA).toFixed(2)}px, ${(-st.parallaxY * PARALLAX_CAMERA).toFixed(2)}px, 0)`;
       for (let r = 0; r < RINGS; r++) {
-        const yTransform = `translate3d(${(-st.parallaxX * PARALLAX_CAMERA).toFixed(2)}px, ${(ringYs[r] * modeRef.current * layout.unit - st.parallaxY * PARALLAX_CAMERA).toFixed(2)}px, 0)`;
         const backRing = ringRefs.current[r];
         const frontRing = ringRefs.current[RINGS + r];
-        if (backRing) backRing.style.transform = yTransform;
-        if (frontRing) frontRing.style.transform = yTransform;
+        if (backRing) backRing.style.transform = camTransform;
+        if (frontRing) frontRing.style.transform = camTransform;
       }
 
-      const targetBlend = targetModeRef.current;
-      if (modeRef.current !== targetBlend) {
-        const nextBlend = modeRef.current + (targetBlend - modeRef.current) * (1 - Math.exp(-3.2 * dt));
-        modeRef.current = Math.abs(nextBlend - targetBlend) < 0.001 ? targetBlend : nextBlend;
-      }
+      const orbitWeight = weights[1];
+      const orbitFade =
+        1 -
+        clamp(
+          (st.orbitZoom - ORBIT_ZOOM_DEFAULT) / (ORBIT_ZOOM_MAX * 0.6 - ORBIT_ZOOM_DEFAULT),
+          0,
+          1
+        ) *
+          orbitWeight;
 
       layout.cards.forEach((card, idx) => {
-        const pos = computeCardPos(card, st.rotation);
+        const pos = computeBlendedPos(card);
         const isFront = pos.depth >= 0;
         const distUnits = (layout.perspective - pos.z) / layout.unit;
-        const opacity = Math.round(Math.min(1, Math.max(0, (distUnits - 1.2) / 2.3)) * 20) / 20;
+        const baseOpacity = clamp((distUnits - 1.2) / 2.3, 0, 1) * pos.extraOpacity;
+        const opacity = Math.round(baseOpacity * 20) / 20;
 
         for (const layer of ["back", "front"] as const) {
           const el = cardRefs.current[layer][idx];
           if (!el) continue;
-          el.style.transform = formatCardTransform(card, layer, st.rotation, modeRef.current);
+          const resMult = layer === "front" ? FRONT_RES_MULT : 1;
+          const cardScale = pos.scale / resMult;
+          el.style.transform = `translate3d(${pos.x.toFixed(2)}px, ${pos.y.toFixed(2)}px, ${pos.z.toFixed(2)}px) scale(${cardScale.toFixed(4)})`;
+
           if (prevOpacity[idx] !== opacity) {
             el.style.opacity = String(opacity);
           }
@@ -364,7 +706,8 @@ export function GalleryHome() {
         }
         prevOpacity[idx] = opacity;
 
-        const fog = computeFog(card, st.rotation);
+        const norm = clamp((1 - pos.depth / pos.reach) / 2, 0, 1);
+        const fog = Math.round(DEPTH_FOG * orbitFade * Math.pow(norm, 1.5) * 12) / 12;
         if (prevFog[idx] !== fog) {
           prevFog[idx] = fog;
           cardRefs.current.back[idx]?.style.setProperty("--fog", String(fog));
@@ -377,43 +720,53 @@ export function GalleryHome() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [layout, computeCardPos, formatCardTransform, computeFog]);
+  }, [layout, computeBlendedPos]);
 
   useEffect(() => {
-    const applyDelta = (delta: number) => {
+    const applyDelta = (deltaY: number, deltaX = 0) => {
       if (activeIndex !== null) return;
       const st = animStateRef.current;
-      if (targetModeRef.current === 0) {
-        st.zoomTarget = Math.max(ORBIT_ZOOM_MIN, Math.min(ORBIT_ZOOM_MAX, st.zoomTarget + delta * 0.0011));
+      const isOrbitDominant = targetModeIdxRef.current === 1;
+      if (isOrbitDominant) {
+        st.orbitZoomTarget = clamp(
+          st.orbitZoomTarget + (deltaY + deltaX) * 0.0011,
+          ORBIT_ZOOM_MIN,
+          ORBIT_ZOOM_MAX
+        );
       } else {
-        st.scrollTarget -= delta * 0.0048;
+        st.scrollTarget -= (deltaY + deltaX) * 0.0048;
       }
-      st.spinBoost = Math.max(-2, Math.min(2, st.spinBoost + delta * 0.0036));
+      st.spinBoost = clamp(st.spinBoost + (deltaY + deltaX) * 0.0036, -2.4, 2.4);
     };
 
     const onWheel = (e: WheelEvent) => {
       if (activeIndex !== null) return;
       e.preventDefault();
-      applyDelta(e.deltaY + e.deltaX);
+      applyDelta(e.deltaY, e.deltaX);
     };
 
     const onTouchStart = (e: TouchEvent) => {
       if (activeIndex !== null) return;
       animStateRef.current.touchY = e.touches[0]?.clientY ?? null;
+      animStateRef.current.touchX = e.touches[0]?.clientX ?? null;
     };
 
     const onTouchMove = (e: TouchEvent) => {
       if (activeIndex !== null) return;
       const t = e.touches[0];
-      if (t && animStateRef.current.touchY !== null) {
+      if (t && animStateRef.current.touchY !== null && animStateRef.current.touchX !== null) {
         if (e.cancelable) e.preventDefault();
-        applyDelta((animStateRef.current.touchY - t.clientY) * 2.2);
+        const dy = (animStateRef.current.touchY - t.clientY) * 2.2;
+        const dx = (animStateRef.current.touchX - t.clientX) * 1.4;
+        applyDelta(dy, dx);
         animStateRef.current.touchY = t.clientY;
+        animStateRef.current.touchX = t.clientX;
       }
     };
 
     const onTouchEnd = () => {
       animStateRef.current.touchY = null;
+      animStateRef.current.touchX = null;
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -441,6 +794,22 @@ export function GalleryHome() {
   const activeArtwork: ArtworkItem | null = activeIndex !== null ? ARTWORKS[activeIndex] : null;
   const isMobile = viewport.width <= 809.98;
   const cardPx = layout.cardSize * layout.unit;
+
+  const modeSwitcher = (
+    <div className="mode-switcher" role="group" aria-label="Gallery 3D formation">
+      {MODES.map((m) => (
+        <button
+          key={m.id}
+          type="button"
+          className="mode-switcher-btn"
+          aria-pressed={mode === m.id}
+          onClick={() => setMode(m.id)}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
 
   const renderLayer = (layer: "back" | "front") => {
     const resMult = layer === "front" ? FRONT_RES_MULT : 1;
@@ -496,7 +865,7 @@ export function GalleryHome() {
                     data-source-index={card.sourceIndex}
                     role={layer === "front" ? "button" : undefined}
                     tabIndex={layer === "front" ? 0 : undefined}
-                    aria-label={layer === "front" ? `View ${artwork.title}` : undefined}
+                    aria-label={layer === "front" ? `View QR code: ${artwork.title}` : undefined}
                     onPointerEnter={(e) => {
                       const target = e.currentTarget;
                       if (animStateRef.current.hoveredCard && animStateRef.current.hoveredCard !== target) {
@@ -521,6 +890,7 @@ export function GalleryHome() {
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
+                        e.stopPropagation();
                         setActiveIndex(card.sourceIndex);
                       }
                     }}
@@ -562,7 +932,7 @@ export function GalleryHome() {
                       >
                         <img
                           src={artwork.imageSrc}
-                          alt={layer === "front" ? `Visual QR code: ${artwork.title}` : ""}
+                          alt={layer === "front" ? `QR code: ${artwork.title}` : ""}
                           draggable={false}
                           loading="eager"
                           style={{
@@ -601,46 +971,11 @@ export function GalleryHome() {
       <Backdrop />
 
       <header className="top-bar">
-        <Link href="/" className="mono" style={{ textTransform: "uppercase" }}>
-          <span className="link-text">VISUAL QR CODES</span>
+        <Link href="/" className="mono" style={{ textTransform: "uppercase", fontWeight: 600 }}>
+          <span className="link-text">QR CODES</span>
         </Link>
 
-        {!isMobile && (
-          <div
-            className="mono"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "24px",
-              textTransform: "uppercase",
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setMode("spiral")}
-              aria-pressed={mode === "spiral"}
-              style={{
-                color: mode === "spiral" ? "var(--ink)" : "var(--muted)",
-                textDecoration: mode === "spiral" ? "underline" : "none",
-                textUnderlineOffset: "4px",
-              }}
-            >
-              <span className="link-text">SPIRAL</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("orbit")}
-              aria-pressed={mode === "orbit"}
-              style={{
-                color: mode === "orbit" ? "var(--ink)" : "var(--muted)",
-                textDecoration: mode === "orbit" ? "underline" : "none",
-                textUnderlineOffset: "4px",
-              }}
-            >
-              <span className="link-text">ORBIT</span>
-            </button>
-          </div>
-        )}
+        {!isMobile && modeSwitcher}
 
         <Link
           href="/studio"
@@ -654,17 +989,19 @@ export function GalleryHome() {
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            textTransform: "uppercase",
+            fontWeight: 600,
             transition: "background-color 0.2s",
           }}
         >
-          MAKE YOURS
+          Make your own
         </Link>
       </header>
 
       <main className="gallery">
         <div
           ref={stageRef}
+          tabIndex={0}
+          aria-label="3D QR code gallery. Scroll or use arrow keys to explore, and press 1 to 5 to switch formations."
           className="qr-gallery"
           style={{
             position: "relative",
@@ -676,6 +1013,11 @@ export function GalleryHome() {
             touchAction: "none",
             userSelect: "none",
             animation: "qrGalleryIntro 1.4s var(--ease) both",
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              stageRef.current?.focus({ preventScroll: true });
+            }
           }}
           onPointerLeave={() => {
             animStateRef.current.hoveredCard?.style.setProperty("--hover", "1");
@@ -715,52 +1057,14 @@ export function GalleryHome() {
       </main>
 
       <footer className="bottom-bar">
-        <div className="credit-links">
-          <Link href="/credits" className="mono" style={{ textTransform: "uppercase" }}>
-            <span className="link-text">CREDITS</span>
-          </Link>
-        </div>
+        <div className="bottom-spacer" aria-hidden="true" />
 
         <div className="scroll-hint">
           {isMobile ? (
-            <div
-              className="mono"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "16px",
-                textTransform: "uppercase",
-                visibility: "visible",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setMode("spiral")}
-                aria-pressed={mode === "spiral"}
-                style={{
-                  color: mode === "spiral" ? "var(--ink)" : "var(--muted)",
-                  textDecoration: mode === "spiral" ? "underline" : "none",
-                  textUnderlineOffset: "4px",
-                }}
-              >
-                SPIRAL
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("orbit")}
-                aria-pressed={mode === "orbit"}
-                style={{
-                  color: mode === "orbit" ? "var(--ink)" : "var(--muted)",
-                  textDecoration: mode === "orbit" ? "underline" : "none",
-                  textUnderlineOffset: "4px",
-                }}
-              >
-                ORBIT
-              </button>
-            </div>
+            modeSwitcher
           ) : (
             <p className="mono" style={{ color: "var(--ink)", textTransform: "uppercase" }}>
-              SCROLL TO EXPLORE
+              Scroll or use arrow keys to explore QR codes
             </p>
           )}
         </div>
@@ -771,7 +1075,7 @@ export function GalleryHome() {
               <div
                 className="about-panel"
                 role="dialog"
-                aria-label="About the project"
+                aria-label="About QR Codes"
                 style={{
                   background: "#141416",
                   color: "var(--bone)",
@@ -791,7 +1095,7 @@ export function GalleryHome() {
                     color: "#a7a4b0",
                   }}
                 >
-                  <span>About — the project</span>
+                  <span>About QR Codes</span>
                   <button
                     type="button"
                     onClick={() => setAboutOpen(false)}
@@ -801,23 +1105,37 @@ export function GalleryHome() {
                   </button>
                 </div>
                 <p style={{ fontSize: "14px", lineHeight: 1.5, marginBottom: "10px" }}>
-                  I wanted to bring QR codes to life: different from the usual black and white
-                  squares.
+                  Bring QR codes to life: move beyond plain black-and-white squares.
                 </p>
                 <p style={{ fontSize: "14px", lineHeight: 1.5, color: "#d5d1dc" }}>
-                  Every QR code here is scannable, and each one has its own personalised image.
+                  Every QR code here is scannable and blends artwork directly into the code. Click any
+                  design to preview or customize it in QR Studio.
                 </p>
               </div>
             )}
-            <button
-              type="button"
-              className="mono"
-              onClick={() => setAboutOpen((v) => !v)}
-              aria-expanded={aboutOpen}
-              style={{ textTransform: "uppercase", zIndex: 2 }}
+            <div
+              style={{
+                display: "flex",
+                width: isMobile ? "100%" : "auto",
+                alignItems: "center",
+                justifyContent: isMobile ? "space-between" : "flex-end",
+              }}
             >
-              <span className="link-text">ABOUT</span>
-            </button>
+              {isMobile && (
+                <span className="mono" style={{ color: "var(--muted)", textTransform: "uppercase" }}>
+                  Swipe to explore
+                </span>
+              )}
+              <button
+                type="button"
+                className="mono"
+                onClick={() => setAboutOpen((v) => !v)}
+                aria-expanded={aboutOpen}
+                style={{ textTransform: "uppercase", zIndex: 2 }}
+              >
+                <span className="link-text">ABOUT</span>
+              </button>
+            </div>
           </div>
         </div>
       </footer>
@@ -832,6 +1150,8 @@ export function GalleryHome() {
 
       {activeArtwork && (
         <div
+          ref={viewerRef}
+          tabIndex={-1}
           className={`viewer ${closingViewer ? "closing" : ""}`}
           role="dialog"
           aria-modal="true"
@@ -841,7 +1161,7 @@ export function GalleryHome() {
           }}
         >
           <p className="viewer-count mono">
-            {String(activeArtwork.index).padStart(2, "0")} /{" "}
+            {String(activeArtwork.id).padStart(2, "0")} /{" "}
             {String(ARTWORKS.length).padStart(2, "0")}
           </p>
 
@@ -853,22 +1173,12 @@ export function GalleryHome() {
             <div className="viewer-image">
               <img
                 src={activeArtwork.imageSrc}
-                alt={`Visual QR code: ${activeArtwork.title}`}
+                alt={`QR code: ${activeArtwork.title}`}
               />
             </div>
 
             <div className="viewer-meta">
               <p className="viewer-title">{activeArtwork.title}</p>
-              <p className="viewer-artist mono">
-                IMAGE BY{" "}
-                <a
-                  href={activeArtwork.artistLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <span className="link-text">{activeArtwork.artist}</span>
-                </a>
-              </p>
             </div>
 
             <div className="viewer-actions">
@@ -880,8 +1190,8 @@ export function GalleryHome() {
                 <span className="link-text">← PREV</span>
               </button>
 
-              <Link href="/studio" className="viewer-cta mono">
-                MAKE ONE LIKE THIS
+              <Link href={`/studio?artwork=${activeArtwork.id}`} className="viewer-cta mono">
+                Edit this
               </Link>
 
               <button
