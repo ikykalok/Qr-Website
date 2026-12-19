@@ -81,26 +81,29 @@ export function StudioTool() {
 
     loadedArtworkIdRef.current = artworkParam;
     let cancelled = false;
+    const directRawSrc = artworkFromParam.rawImageSrc;
 
     const rawImg = new Image();
     rawImg.onload = async () => {
       try {
-        const cleaned = await extractArtworkFromGalleryCard(rawImg);
+        const finalImg = directRawSrc
+          ? rawImg
+          : await extractArtworkFromGalleryCard(rawImg);
         if (cancelled) return;
         introDoneRef.current = true;
-        setUploadedImage(cleaned);
+        setUploadedImage(finalImg);
         setImageName(artworkFromParam.title);
-        setImagePreviewUrl(cleaned.src);
+        setImagePreviewUrl(directRawSrc ?? finalImg.src);
         setState((prev) => ({
           ...prev,
-          zoom: 1.04,
+          zoom: directRawSrc ? 1 : 1.04,
           posX: 0,
           posY: 0,
           opacity: 100,
           subjectShape: "ellipse",
           subjectX: 0,
           subjectY: 4,
-          subjectWidth: 62,
+          subjectWidth: directRawSrc ? 58 : 62,
           subjectHeight: 74,
           softEdge: 35,
           dotsOnSubject: 38,
@@ -114,7 +117,7 @@ export function StudioTool() {
     rawImg.onerror = () => {
       if (!cancelled) setLoadedArtworkParam(artworkParam);
     };
-    rawImg.src = artworkFromParam.imageSrc;
+    rawImg.src = directRawSrc ?? artworkFromParam.imageSrc;
 
     return () => {
       cancelled = true;
