@@ -21,12 +21,13 @@ const AUTO_ROTATE_DEG = 4.6;
 const DEPTH_FOG = 0.55;
 const PARALLAX_STRENGTH = 1;
 const FLOAT_PCT = 100;
-const SPIRAL_RADIUS_FACTOR = 0.72;
-const SPIRAL_SCALE = 1.26;
-const ORBIT_RADIUS_FACTOR = 0.8;
-const ORBIT_ZOOM_MIN = -0.45;
+const SPIRAL_RADIUS_FACTOR = 0.74;
+const SPIRAL_SCALE = 1.24;
+const ORBIT_RADIUS_FACTOR = 1.42;
+const ORBIT_SCALE = 0.78;
+const ORBIT_ZOOM_MIN = -1.25;
 const ORBIT_ZOOM_MAX = 0.85;
-const ORBIT_ZOOM_DEFAULT = -0.3;
+const ORBIT_ZOOM_DEFAULT = -0.55;
 const GENERIC_ZOOM_MIN = -0.55;
 const GENERIC_ZOOM_MAX = 0.45;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -103,8 +104,7 @@ function getResponsiveConfig(width: number) {
       cameraDistance: 7.5,
       ringRadius: 4.5,
       rowSpacing: 5.8,
-      cardSize: 1.18,
-      rings: 4,
+      cardSize: 1.15,
       perRing: 10,
     };
   }
@@ -114,8 +114,7 @@ function getResponsiveConfig(width: number) {
       cameraDistance: 11,
       ringRadius: 6.5,
       rowSpacing: 5,
-      cardSize: 1.5,
-      rings: 5,
+      cardSize: 1.48,
       perRing: 12,
     };
   }
@@ -124,8 +123,7 @@ function getResponsiveConfig(width: number) {
     cameraDistance: 13,
     ringRadius: 7.8,
     rowSpacing: 7,
-    cardSize: 1.7,
-    rings: 5,
+    cardSize: 1.68,
     perRing: 12,
   };
 }
@@ -138,8 +136,8 @@ interface GalleryCard {
   globeRadius: number;
   globeAngle: number;
   spiralAngle: number;
-  spiralOffsetY: number;
-  initialSourceIndex: number;
+  spiralBaseY: number;
+  sourceIndex: number;
   depth: number;
   floatDuration: number;
   floatDelay: number;
@@ -148,9 +146,9 @@ interface GalleryCard {
 
 interface LayoutMetrics {
   cfg: ReturnType<typeof getResponsiveConfig>;
-  rings: number;
-  perRing: number;
   totalCards: number;
+  numRings: number;
+  perRing: number;
   perspective: number;
   unit: number;
   cardSize: number;
@@ -158,7 +156,8 @@ interface LayoutMetrics {
   spiralRadius: number;
   orbitRadius: number;
   totalHeight: number;
-  ringBaseY: number[];
+  viewportW: number;
+  viewportH: number;
   cards: GalleryCard[];
   initialRotation: number;
 }
@@ -190,96 +189,108 @@ interface ModePoint {
   reach: number;
   scale: number;
   extraOpacity: number;
-  epoch: number;
 }
 
 function computeSingleModePos(
-  mode: GalleryMode,
+  modeIdx: number,
   card: GalleryCard,
   st: AnimState,
   layout: LayoutMetrics
 ): ModePoint {
-  const { rings, perRing, totalCards } = layout;
+  const { totalCards, numRings, perRing, unit, perspective, ringRadius, cfg } = layout;
 
-  if (mode === "spiral") {
+  if (modeIdx === 0) {
+    // SPIRAL: 222 cards wrapping across the expanded vertical helix cylinder
     const sAngle = card.spiralAngle + st.rotation;
-    const sRad = (layout.spiralRadius + card.depth) * layout.unit;
-    const rawRingPos = layout.ringBaseY[card.row] + st.scroll + layout.totalHeight / 2;
-    const epoch = Math.floor(rawRingPos / layout.totalHeight);
-    const ringY = wrapMod(rawRingPos, layout.totalHeight) - layout.totalHeight / 2;
+    const sRad = (layout.spiralRadius + card.depth) * unit;
+    const rawY = card.spiralBaseY + st.scroll;
+    const halfH = layout.totalHeight / 2;
+    const wrappedY = wrapMod(rawY + halfH, layout.totalHeight) - halfH;
     const x = Math.sin(sAngle) * sRad;
-    const y = (ringY - card.spiralOffsetY) * layout.unit;
+    const y = wrappedY * unit;
     const depth = Math.cos(sAngle) * sRad;
-    const z = depth + st.zoomOffset * layout.perspective;
-    return { x, y, z, depth, reach: sRad, scale: SPIRAL_SCALE, extraOpacity: 1, epoch };
+    const z = depth + st.zoomOffset * perspective;
+    const yAbs = Math.abs(y);
+    const fadeStart = layout.viewportH * 0.54;
+    const fadeEnd = layout.viewportH * 0.78;
+    const extraOpacity = yAbs >= fadeEnd ? 0 : yAbs <= fadeStart ? 1 : 1 - (yAbs - fadeStart) / (fadeEnd - fadeStart);
+    return { x, y, z, depth, reach: sRad, scale: SPIRAL_SCALE, extraOpacity };
   }
 
-  if (mode === "orbit") {
+  if (modeIdx === 1) {
+    // ORBIT: Full 222-point Fibonacci sphere
     const gAngle = card.globeAngle + st.rotation;
-    const gRad = (layout.orbitRadius + card.depth) * layout.unit;
+    const gRad = (layout.orbitRadius + card.depth) * unit;
     const x = Math.sin(gAngle) * card.globeRadius * gRad;
     const y = -card.globeY * gRad;
     const depth = Math.cos(gAngle) * card.globeRadius * gRad;
-    const z = depth + st.orbitZoom * layout.perspective;
-    const epoch = Math.floor((gAngle - Math.PI) / (Math.PI * 2));
-    return { x, y, z, depth, reach: gRad, scale: 1, extraOpacity: 1, epoch };
+    const z = depth + st.orbitZoom * perspective;
+    return { x, y, z, depth, reach: gRad, scale: ORBIT_SCALE, extraOpacity: 1 };
   }
 
-  if (mode === "helix") {
+  if (modeIdx === 2) {
+    // HELIX: 222-card double-strand helix (111 cards per strand)
     const strand = card.index % 2;
     const step = Math.floor(card.index / 2);
-    const totalSteps = totalCards / 2;
-    const helixHeight = layout.totalHeight * 1.45;
+    const totalSteps = Math.ceil(totalCards / 2);
+    const helixHeight = totalSteps * cfg.rowSpacing * 0.28;
     const baseY = (step / totalSteps - 0.5) * helixHeight;
-    const rawHelix = baseY + st.scroll * 1.15 + helixHeight / 2;
-    const epoch = Math.floor(rawHelix / helixHeight);
-    const wrappedY = wrapMod(rawHelix, helixHeight) - helixHeight / 2;
+    const halfH = helixHeight / 2;
+    const wrappedY = wrapMod(baseY + st.scroll * 1.15 + halfH, helixHeight) - halfH;
     const angle = step * 0.44 + strand * Math.PI + st.rotation * 1.1;
-    const hRad = (layout.ringRadius * 0.8 + card.depth * 0.6) * layout.unit;
+    const hRad = (ringRadius * 0.8 + card.depth * 0.6) * unit;
     const x = Math.sin(angle) * hRad;
-    const y = wrappedY * layout.unit;
+    const y = wrappedY * unit;
     const depth = Math.cos(angle) * hRad;
-    const z = depth + st.zoomOffset * layout.perspective;
-    return { x, y, z, depth, reach: hRad, scale: 1.12, extraOpacity: 1, epoch };
+    const z = depth + st.zoomOffset * perspective;
+    const yAbs = Math.abs(y);
+    const fadeStart = layout.viewportH * 0.54;
+    const fadeEnd = layout.viewportH * 0.78;
+    const extraOpacity = yAbs >= fadeEnd ? 0 : yAbs <= fadeStart ? 1 : 1 - (yAbs - fadeStart) / (fadeEnd - fadeStart);
+    return { x, y, z, depth, reach: hRad, scale: 1.08, extraOpacity };
   }
 
-  if (mode === "tunnel") {
-    const rawTunnel = card.row / rings + st.scroll * 0.045;
-    const epoch = Math.floor(rawTunnel);
-    const zProgress = wrapMod(rawTunnel, 1);
-    const zWorld = (-2.15 + zProgress * 2.7) * layout.perspective;
+  if (modeIdx === 3) {
+    // TUNNEL: 222-card deep concentric vortex portal (~19 rings)
+    const zProgress = wrapMod(card.row / numRings + st.scroll * 0.014, 1);
+    const zWorld = (-7.6 + zProgress * 8.2) * perspective;
     const tAngle = (card.slot / perRing) * Math.PI * 2 + card.row * 0.28 + st.rotation * 0.7;
     const radialJitter = card.slot % 2 === 0 ? 0.32 : -0.22;
-    const tRad = (layout.ringRadius * 1.02 + radialJitter + card.depth * 0.5) * layout.unit;
+    const tRad = (ringRadius * 1.02 + radialJitter + card.depth * 0.5) * unit;
     const x = Math.sin(tAngle) * tRad;
     const y = Math.cos(tAngle) * tRad * 0.78;
-    const z = zWorld + st.zoomOffset * layout.perspective * 0.65;
-    const depth = z + 0.12 * layout.perspective;
-    const extraOpacity = smoothstep(0, 0.14, zProgress) * (1 - smoothstep(0.84, 1, zProgress));
-    return { x, y, z, depth, reach: tRad, scale: 1.08, extraOpacity, epoch };
+    const z = zWorld + st.zoomOffset * perspective * 0.65;
+    const depth = z + 0.12 * perspective;
+    const zInPersp = z / perspective;
+    const extraOpacity =
+      zInPersp < -2.45
+        ? 0
+        : smoothstep(-2.45, -1.65, zInPersp) * (1 - smoothstep(0.84, 1, zProgress));
+    return { x, y, z, depth, reach: tRad, scale: 1.04, extraOpacity };
   }
 
-  // "wave" — 3D kinetic sinusoidal ribbon
-  const rows = 3;
-  const cols = Math.ceil(totalCards / rows);
+  // WAVE: 222-card wide 3D kinetic ribbon amphitheater
+  const rows = 4;
+  const cols = Math.ceil(totalCards / rows); // 56
   const row = card.index % rows;
   const col = Math.floor(card.index / rows);
-  const rawU = col / cols + st.scroll * 0.028 + st.rotation * 0.055;
-  const epoch = Math.floor(rawU);
-  const u = wrapMod(rawU, 1);
-  const spreadX = layout.ringRadius * 2.55 * layout.unit;
+  const u = wrapMod(col / cols + st.scroll * 0.008 + st.rotation * 0.015, 1);
+  const spreadX = ringRadius * 11.2 * unit;
   const x = (u - 0.5) * spreadX;
-  const phase = (u - 0.5) * Math.PI * 2.6 + row * 1.05 + st.rotation * 0.65;
+  const phase = (u - 0.5) * Math.PI * 9.5 + row * 1.1 + st.rotation * 0.65;
   const y =
-    ((row - 1) * layout.cfg.rowSpacing * 0.54 +
-      Math.sin(phase) * layout.cfg.rowSpacing * 0.38) *
-    layout.unit;
-  const reach = layout.ringRadius * 0.72 * layout.unit;
-  const depth = Math.cos(phase) * (layout.ringRadius * 0.68 + card.depth * 0.45) * layout.unit;
-  const z = depth + st.zoomOffset * layout.perspective;
-  const edgeDist = Math.min(u, 1 - u);
-  const extraOpacity = clamp(edgeDist / 0.085, 0, 1);
-  return { x, y, z, depth, reach, scale: 1.08, extraOpacity, epoch };
+    ((row - 1.5) * cfg.rowSpacing * 0.44 + Math.sin(phase) * cfg.rowSpacing * 0.34) * unit;
+  const reach = ringRadius * 0.72 * unit;
+  const depth = Math.cos(phase) * (ringRadius * 0.68 + card.depth * 0.45) * unit;
+  const z = depth + st.zoomOffset * perspective;
+  const xAbs = Math.abs(x);
+  const xFadeStart = layout.viewportW * 0.48;
+  const xFadeEnd = layout.viewportW * 0.7;
+  const edgeWrap = Math.min(u, 1 - u);
+  const screenFade =
+    xAbs >= xFadeEnd ? 0 : xAbs <= xFadeStart ? 1 : 1 - (xAbs - xFadeStart) / (xFadeEnd - xFadeStart);
+  const extraOpacity = screenFade * clamp(edgeWrap / 0.03, 0, 1);
+  return { x, y, z, depth, reach, scale: 1.0, extraOpacity };
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -303,17 +314,11 @@ export function GalleryHome() {
   const viewerRef = useRef<HTMLDivElement | null>(null);
   const browseRef = useRef<HTMLDivElement | null>(null);
   const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const ringRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const cameraRefs = useRef<(HTMLDivElement | null)[]>([]);
   const cardRefs = useRef<{ back: (HTMLDivElement | null)[]; front: (HTMLDivElement | null)[] }>({
     back: [],
     front: [],
   });
-  const imgRefs = useRef<{ back: (HTMLImageElement | null)[]; front: (HTMLImageElement | null)[] }>({
-    back: [],
-    front: [],
-  });
-  const slotSourceIndexRef = useRef<number[]>([]);
-  const slotEpochRef = useRef<number[]>([]);
   const titleWrapRef = useRef<HTMLDivElement | null>(null);
   const cursorRef = useRef<HTMLDivElement | null>(null);
 
@@ -323,6 +328,7 @@ export function GalleryHome() {
   const activeIndexRef = useRef<number | null>(null);
   const browseOpenRef = useRef<boolean>(false);
   const resumeRafRef = useRef<(() => void) | null>(null);
+  const preloadedFullRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     targetModeIdxRef.current = MODES.findIndex((m) => m.id === mode);
@@ -377,47 +383,45 @@ export function GalleryHome() {
 
   const layout = useMemo<LayoutMetrics>(() => {
     const cfg = getResponsiveConfig(viewport.width);
-    const { rings, perRing } = cfg;
-    const totalCards = rings * perRing;
+    const { perRing } = cfg;
+    const totalCards = TOTAL_ARTWORKS;
+    const numRings = Math.ceil(totalCards / perRing);
     const perspective = viewport.height / 2 / Math.tan((cfg.fov * Math.PI) / 360);
     const unit = perspective / cfg.cameraDistance;
     const cardSize = cfg.cardSize * Math.min(1.3, Math.max(0.6, ITEM_SIZE / 100));
     const ringRadius = cfg.ringRadius;
     const spiralRadius = ringRadius * SPIRAL_RADIUS_FACTOR;
     const orbitRadius = ringRadius * ORBIT_RADIUS_FACTOR;
-    const totalHeight = rings * cfg.rowSpacing;
-    const midRing = (rings - 1) / 2;
-    const ringBaseY = Array.from({ length: rings }, (_, i) => (i - midRing) * cfg.rowSpacing);
+    const totalHeight = (totalCards / perRing) * cfg.rowSpacing;
 
     const cards: GalleryCard[] = [];
-    for (let r = 0; r < rings; r++) {
-      for (let s = 0; s < perRing; s++) {
-        const crng = createRng(r * 131 + s * 977 + 5);
-        const idx = r * perRing + s;
-        const globeY = 1 - (2 * (idx + 0.5)) / totalCards;
-        cards.push({
-          index: idx,
-          row: r,
-          slot: s,
-          globeY,
-          globeRadius: Math.sqrt(Math.max(0, 1 - globeY * globeY)),
-          globeAngle: idx * GOLDEN_ANGLE,
-          spiralAngle: (s / perRing) * Math.PI * 2,
-          spiralOffsetY: (s / perRing - 0.5) * cfg.rowSpacing,
-          initialSourceIndex: INTERLEAVED_SEQUENCE[idx % INTERLEAVED_SEQUENCE.length],
-          depth: (crng() * 2 - 1) * DEPTH_JITTER * cardSize * (FLOAT_PCT / 100),
-          floatDuration: 6 + crng() * 4,
-          floatDelay: crng() * 10,
-          floatTilt: (crng() < 0.5 ? -1 : 1) * (0.6 + crng() * 0.9),
-        });
-      }
+    for (let idx = 0; idx < totalCards; idx++) {
+      const r = Math.floor(idx / perRing);
+      const s = idx % perRing;
+      const crng = createRng(r * 131 + s * 977 + 5);
+      const globeY = 1 - (2 * (idx + 0.5)) / totalCards;
+      cards.push({
+        index: idx,
+        row: r,
+        slot: s,
+        globeY,
+        globeRadius: Math.sqrt(Math.max(0, 1 - globeY * globeY)),
+        globeAngle: idx * GOLDEN_ANGLE,
+        spiralAngle: (s / perRing) * Math.PI * 2,
+        spiralBaseY: (idx / totalCards - 0.5) * totalHeight,
+        sourceIndex: INTERLEAVED_SEQUENCE[idx],
+        depth: (crng() * 2 - 1) * DEPTH_JITTER * cardSize * (FLOAT_PCT / 100),
+        floatDuration: 6 + crng() * 4,
+        floatDelay: crng() * 10,
+        floatTilt: (crng() < 0.5 ? -1 : 1) * (0.6 + crng() * 0.9),
+      });
     }
 
     return {
       cfg,
-      rings,
-      perRing,
       totalCards,
+      numRings,
+      perRing,
       perspective,
       unit,
       cardSize,
@@ -425,20 +429,25 @@ export function GalleryHome() {
       spiralRadius,
       orbitRadius,
       totalHeight,
-      ringBaseY,
+      viewportW: viewport.width,
+      viewportH: viewport.height,
       cards,
       initialRotation: Math.PI / perRing,
     };
   }, [viewport.width, viewport.height]);
 
-  // Reset slot tracking arrays whenever layout pool size changes
-  useEffect(() => {
-    slotSourceIndexRef.current = layout.cards.map((c) => c.initialSourceIndex);
-    slotEpochRef.current = new Array(layout.cards.length).fill(0);
-  }, [layout]);
+  const preloadFullArtwork = useCallback((sourceIdx: number) => {
+    if (preloadedFullRef.current.has(sourceIdx)) return;
+    const art = ARTWORKS[sourceIdx];
+    if (!art) return;
+    preloadedFullRef.current.add(sourceIdx);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = art.imageSrc;
+  }, []);
 
   const computeBlendedPos = useCallback(
-    (card: GalleryCard): ModePoint & { dominantEpoch: number } => {
+    (card: GalleryCard): ModePoint => {
       const weights = modeWeightsRef.current;
       const st = animStateRef.current;
       let x = 0;
@@ -448,13 +457,14 @@ export function GalleryHome() {
       let reach = 0;
       let scale = 0;
       let extraOpacity = 0;
-      let dominantWeight = -1;
-      let dominantEpoch = 0;
 
-      for (let i = 0; i < MODES.length; i++) {
+      for (let i = 0; i < 5; i++) {
         const w = weights[i];
         if (w <= 0.0005) continue;
-        const pt = computeSingleModePos(MODES[i].id, card, st, layout);
+        const pt = computeSingleModePos(i, card, st, layout);
+        if (w > 0.999) {
+          return { ...pt, reach: Math.max(1, pt.reach) };
+        }
         x += pt.x * w;
         y += pt.y * w;
         z += pt.z * w;
@@ -462,23 +472,9 @@ export function GalleryHome() {
         reach += pt.reach * w;
         scale += pt.scale * w;
         extraOpacity += pt.extraOpacity * w;
-        if (w > dominantWeight) {
-          dominantWeight = w;
-          dominantEpoch = pt.epoch;
-        }
       }
 
-      return {
-        x,
-        y,
-        z,
-        depth,
-        reach: Math.max(1, reach),
-        scale,
-        extraOpacity,
-        epoch: dominantEpoch,
-        dominantEpoch,
-      };
+      return { x, y, z, depth, reach: Math.max(1, reach), scale, extraOpacity };
     },
     [layout]
   );
@@ -492,20 +488,19 @@ export function GalleryHome() {
         return;
       }
     }
-    let bestCardIdx = 0;
+    let bestCard = layout.cards[0];
     let bestScore = Infinity;
     for (let i = 0; i < layout.cards.length; i++) {
-      const pos = computeBlendedPos(layout.cards[i]);
-      if (pos.depth < 0) continue;
+      const card = layout.cards[i];
+      const pos = computeBlendedPos(card);
+      if (pos.depth < 0 || pos.extraOpacity <= 0.05) continue;
       const dist = Math.hypot(pos.x, pos.y) - pos.depth * 0.25;
       if (dist < bestScore) {
         bestScore = dist;
-        bestCardIdx = i;
+        bestCard = card;
       }
     }
-    const sourceIdx =
-      slotSourceIndexRef.current[bestCardIdx] ?? layout.cards[bestCardIdx].initialSourceIndex;
-    setActiveIndex(sourceIdx);
+    setActiveIndex(bestCard.sourceIndex);
   }, [layout, computeBlendedPos]);
 
   const closeViewer = useCallback(() => {
@@ -523,20 +518,14 @@ export function GalleryHome() {
     });
   }, []);
 
-  // Preload neighbor Lightbox images for instant stepping through all 222 artworks
+  // Preload neighbor Lightbox full 640px cards
   useEffect(() => {
     if (activeIndex === null) return;
     viewerRef.current?.focus({ preventScroll: true });
-    const offsets = [-1, 1, 2];
-    offsets.forEach((off) => {
-      const target = ARTWORKS[(activeIndex + off + ARTWORKS.length) % ARTWORKS.length];
-      if (target) {
-        const pre = new Image();
-        pre.decoding = "async";
-        pre.src = target.imageSrc;
-      }
+    [-1, 1, 2].forEach((off) => {
+      preloadFullArtwork((activeIndex + off + ARTWORKS.length) % ARTWORKS.length);
     });
-  }, [activeIndex]);
+  }, [activeIndex, preloadFullArtwork]);
 
   useEffect(() => {
     if (browseOpen) {
@@ -544,7 +533,7 @@ export function GalleryHome() {
     }
   }, [browseOpen]);
 
-  // Global keyboard handler (Lightbox, Browse modal, and 3D Gallery hotkeys)
+  // Global keyboard handler
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -650,7 +639,7 @@ export function GalleryHome() {
     return () => window.removeEventListener("pointermove", onPointerMove);
   }, []);
 
-  // Main 60fps virtualized 3D animation & streaming loop
+  // Main 60fps zero-GC 222-card 3D animation + frustum visibility culling loop
   useEffect(() => {
     const reduced =
       typeof window !== "undefined" &&
@@ -664,9 +653,11 @@ export function GalleryHome() {
       animStateRef.current.spinBoost = 1.4;
     }
 
-    const prevFog: number[] = [];
-    const prevVis: { back: boolean[]; front: boolean[] } = { back: [], front: [] };
-    const prevOpacity: number[] = [];
+    const total = layout.totalCards;
+    const prevFog = new Float32Array(total).fill(-1);
+    const prevOpacity = new Float32Array(total).fill(-1);
+    const prevVisBack = new Uint8Array(total);
+    const prevVisFront = new Uint8Array(total);
     let rafId = 0;
     let lastNow = performance.now();
 
@@ -770,9 +761,8 @@ export function GalleryHome() {
       st.parallaxY += (st.pointerY * PARALLAX_STRENGTH - st.parallaxY) * parallaxEase;
 
       const origin = `calc(50% + ${(-st.parallaxX * PARALLAX_ORIGIN.x).toFixed(2)}px) calc(50% + ${(-st.parallaxY * PARALLAX_ORIGIN.y).toFixed(2)}px)`;
-      layerRefs.current.forEach((layerEl) => {
-        if (layerEl) layerEl.style.perspectiveOrigin = origin;
-      });
+      if (layerRefs.current[0]) layerRefs.current[0].style.perspectiveOrigin = origin;
+      if (layerRefs.current[1]) layerRefs.current[1].style.perspectiveOrigin = origin;
 
       if (titleWrapRef.current) {
         titleWrapRef.current.style.transform = `translate3d(${(st.parallaxX * PARALLAX_TITLE).toFixed(2)}px, ${(st.parallaxY * PARALLAX_TITLE).toFixed(2)}px, 0)`;
@@ -790,23 +780,19 @@ export function GalleryHome() {
       const weights = modeWeightsRef.current;
       const blendRate = 1 - Math.exp(-3.8 * dt);
       let weightSum = 0;
-      for (let i = 0; i < MODES.length; i++) {
+      for (let i = 0; i < 5; i++) {
         const target = i === targetIdx ? 1 : 0;
         weights[i] += (target - weights[i]) * blendRate;
         if (Math.abs(target - weights[i]) < 0.0008) weights[i] = target;
         weightSum += weights[i];
       }
       if (weightSum > 0) {
-        for (let i = 0; i < MODES.length; i++) weights[i] /= weightSum;
+        for (let i = 0; i < 5; i++) weights[i] /= weightSum;
       }
 
       const camTransform = `translate3d(${(-st.parallaxX * PARALLAX_CAMERA).toFixed(2)}px, ${(-st.parallaxY * PARALLAX_CAMERA).toFixed(2)}px, 0)`;
-      for (let r = 0; r < layout.rings; r++) {
-        const backRing = ringRefs.current[r];
-        const frontRing = ringRefs.current[layout.rings + r];
-        if (backRing) backRing.style.transform = camTransform;
-        if (frontRing) frontRing.style.transform = camTransform;
-      }
+      if (cameraRefs.current[0]) cameraRefs.current[0].style.transform = camTransform;
+      if (cameraRefs.current[1]) cameraRefs.current[1].style.transform = camTransform;
 
       const orbitWeight = weights[1];
       const orbitFade =
@@ -818,70 +804,80 @@ export function GalleryHome() {
         ) *
           orbitWeight;
 
-      layout.cards.forEach((card, idx) => {
-        const pos = computeBlendedPos(card);
+      const cards = layout.cards;
+      const backEls = cardRefs.current.back;
+      const frontEls = cardRefs.current.front;
 
-        // Recycle slot smoothly across all 222 artworks when wrapping off-screen / behind apex
-        if (pos.dominantEpoch !== slotEpochRef.current[idx]) {
-          slotEpochRef.current[idx] = pos.dominantEpoch;
-          const seqIdx = wrapMod(
-            idx + pos.dominantEpoch * layout.totalCards,
-            INTERLEAVED_SEQUENCE.length
-          );
-          const nextSourceIdx = INTERLEAVED_SEQUENCE[seqIdx];
-          if (nextSourceIdx !== slotSourceIndexRef.current[idx]) {
-            slotSourceIndexRef.current[idx] = nextSourceIdx;
-            const art = ARTWORKS[nextSourceIdx];
-            if (art) {
-              const backEl = cardRefs.current.back[idx];
-              const frontEl = cardRefs.current.front[idx];
-              if (backEl) backEl.setAttribute("data-source-index", String(nextSourceIdx));
-              if (frontEl) {
-                frontEl.setAttribute("data-source-index", String(nextSourceIdx));
-                frontEl.setAttribute("aria-label", `View QR code: ${art.title}`);
-              }
-              const backImg = imgRefs.current.back[idx];
-              const frontImg = imgRefs.current.front[idx];
-              if (backImg) backImg.src = art.imageSrc;
-              if (frontImg) {
-                frontImg.src = art.imageSrc;
-                frontImg.alt = `QR code: ${art.title}`;
-              }
-            }
+      for (let idx = 0; idx < total; idx++) {
+        const card = cards[idx];
+        const pos = computeBlendedPos(card);
+        const distUnits = (layout.perspective - pos.z) / layout.unit;
+        const rawOpacity = clamp((distUnits - 1.2) / 2.3, 0, 1) * pos.extraOpacity;
+        const opacity = rawOpacity <= 0.015 ? 0 : Math.round(rawOpacity * 20) / 20;
+
+        const backEl = backEls[idx];
+        const frontEl = frontEls[idx];
+
+        // Frustum culling: skip GPU transform/fog writes when card is outside visible frustum
+        if (opacity === 0) {
+          if (prevVisBack[idx] !== 0) {
+            prevVisBack[idx] = 0;
+            if (backEl) backEl.style.visibility = "hidden";
           }
+          if (prevVisFront[idx] !== 0) {
+            prevVisFront[idx] = 0;
+            if (frontEl) frontEl.style.visibility = "hidden";
+          }
+          if (prevOpacity[idx] !== 0) {
+            prevOpacity[idx] = 0;
+            if (backEl) backEl.style.opacity = "0";
+            if (frontEl) frontEl.style.opacity = "0";
+          }
+          continue;
         }
 
         const isFront = pos.depth >= 0;
-        const distUnits = (layout.perspective - pos.z) / layout.unit;
-        const baseOpacity = clamp((distUnits - 1.2) / 2.3, 0, 1) * pos.extraOpacity;
-        const opacity = Math.round(baseOpacity * 20) / 20;
+        const visB = !isFront ? 1 : 0;
+        const visF = isFront ? 1 : 0;
 
-        for (const layer of ["back", "front"] as const) {
-          const el = cardRefs.current[layer][idx];
-          if (!el) continue;
-          const resMult = layer === "front" ? FRONT_RES_MULT : 1;
-          const cardScale = pos.scale / resMult;
-          el.style.transform = `translate3d(${pos.x.toFixed(2)}px, ${pos.y.toFixed(2)}px, ${pos.z.toFixed(2)}px) scale(${cardScale.toFixed(4)})`;
-
-          if (prevOpacity[idx] !== opacity) {
-            el.style.opacity = String(opacity);
+        if (backEl) {
+          if (visB) {
+            const s = pos.scale;
+            backEl.style.transform = `translate3d(${pos.x.toFixed(2)}px, ${pos.y.toFixed(2)}px, ${pos.z.toFixed(2)}px) scale(${s.toFixed(4)})`;
           }
-          const visible = (layer === "front") === isFront && opacity > 0;
-          if (prevVis[layer][idx] !== visible) {
-            prevVis[layer][idx] = visible;
-            el.style.visibility = visible ? "visible" : "hidden";
+          if (prevOpacity[idx] !== opacity) {
+            backEl.style.opacity = String(opacity);
+          }
+          if (prevVisBack[idx] !== visB) {
+            prevVisBack[idx] = visB;
+            backEl.style.visibility = visB ? "visible" : "hidden";
           }
         }
+
+        if (frontEl) {
+          if (visF) {
+            const s = pos.scale / FRONT_RES_MULT;
+            frontEl.style.transform = `translate3d(${pos.x.toFixed(2)}px, ${pos.y.toFixed(2)}px, ${pos.z.toFixed(2)}px) scale(${s.toFixed(4)})`;
+          }
+          if (prevOpacity[idx] !== opacity) {
+            frontEl.style.opacity = String(opacity);
+          }
+          if (prevVisFront[idx] !== visF) {
+            prevVisFront[idx] = visF;
+            frontEl.style.visibility = visF ? "visible" : "hidden";
+          }
+        }
+
         prevOpacity[idx] = opacity;
 
         const norm = clamp((1 - pos.depth / pos.reach) / 2, 0, 1);
         const fog = Math.round(DEPTH_FOG * orbitFade * Math.pow(norm, 1.5) * 12) / 12;
         if (prevFog[idx] !== fog) {
           prevFog[idx] = fog;
-          cardRefs.current.back[idx]?.style.setProperty("--fog", String(fog));
-          cardRefs.current.front[idx]?.style.setProperty("--fog", String(fog));
+          backEl?.style.setProperty("--fog", String(fog));
+          frontEl?.style.setProperty("--fog", String(fog));
         }
-      });
+      }
 
       rafId = requestAnimationFrame(tick);
     };
@@ -996,11 +992,12 @@ export function GalleryHome() {
   const renderLayer = (layer: "back" | "front") => {
     const resMult = layer === "front" ? FRONT_RES_MULT : 1;
     const size = cardPx * resMult;
+    const layerIdx = layer === "front" ? 1 : 0;
 
     return (
       <div
         ref={(el) => {
-          layerRefs.current[layer === "front" ? 1 : 0] = el;
+          layerRefs.current[layerIdx] = el;
         }}
         aria-hidden={layer === "back" || undefined}
         style={{
@@ -1022,145 +1019,132 @@ export function GalleryHome() {
             transformStyle: "preserve-3d",
           }}
         >
-          {layout.ringBaseY.map((_, rIdx) => (
-            <div
-              key={`${layer}-ring-${rIdx}`}
-              ref={(el) => {
-                ringRefs.current[(layer === "front" ? layout.rings : 0) + rIdx] = el;
-              }}
-              style={{
-                position: "absolute",
-                left: 0,
-                top: 0,
-                transformStyle: "preserve-3d",
-              }}
-            >
-              {layout.cards.map((card, cIdx) => {
-                if (card.row !== rIdx) return null;
-                const artwork = ARTWORKS[card.initialSourceIndex];
-                const isPriority = cIdx < 16;
-                return (
+          <div
+            ref={(el) => {
+              cameraRefs.current[layerIdx] = el;
+            }}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              transformStyle: "preserve-3d",
+            }}
+          >
+            {layout.cards.map((card, cIdx) => {
+              const artwork = ARTWORKS[card.sourceIndex];
+              const isHeroClose = Math.abs(card.spiralBaseY) <= layout.cfg.rowSpacing * 2.5;
+              return (
+                <div
+                  key={`${layer}-card-${cIdx}`}
+                  ref={(el) => {
+                    cardRefs.current[layer][cIdx] = el;
+                  }}
+                  data-source-index={card.sourceIndex}
+                  role={layer === "front" ? "button" : undefined}
+                  tabIndex={layer === "front" ? 0 : undefined}
+                  aria-label={layer === "front" ? `View QR code: ${artwork.title}` : undefined}
+                  onPointerEnter={(e) => {
+                    const target = e.currentTarget;
+                    if (
+                      animStateRef.current.hoveredCard &&
+                      animStateRef.current.hoveredCard !== target
+                    ) {
+                      animStateRef.current.hoveredCard.style.setProperty("--hover", "1");
+                    }
+                    animStateRef.current.hoveredCard = target;
+                    target.style.setProperty("--hover", String(HOVER_SCALE));
+                    setCursorVisible(true);
+                    preloadFullArtwork(card.sourceIndex);
+                  }}
+                  onPointerLeave={(e) => {
+                    const target = e.currentTarget;
+                    target.style.setProperty("--hover", "1");
+                    if (animStateRef.current.hoveredCard === target) {
+                      animStateRef.current.hoveredCard = null;
+                    }
+                    setCursorVisible(false);
+                  }}
+                  onClick={() => {
+                    setCursorVisible(false);
+                    setActiveIndex(card.sourceIndex);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setActiveIndex(card.sourceIndex);
+                    }
+                  }}
+                  style={{
+                    position: "absolute",
+                    left: -size / 2,
+                    top: -size / 2,
+                    width: size,
+                    height: size,
+                    transformStyle: "preserve-3d",
+                    visibility: "hidden",
+                    opacity: 0,
+                    pointerEvents: "auto",
+                    contain: "layout style paint",
+                  }}
+                >
                   <div
-                    key={`${layer}-card-${cIdx}`}
-                    ref={(el) => {
-                      cardRefs.current[layer][cIdx] = el;
-                    }}
-                    data-source-index={card.initialSourceIndex}
-                    role={layer === "front" ? "button" : undefined}
-                    tabIndex={layer === "front" ? 0 : undefined}
-                    aria-label={layer === "front" ? `View QR code: ${artwork.title}` : undefined}
-                    onPointerEnter={(e) => {
-                      const target = e.currentTarget;
-                      if (
-                        animStateRef.current.hoveredCard &&
-                        animStateRef.current.hoveredCard !== target
-                      ) {
-                        animStateRef.current.hoveredCard.style.setProperty("--hover", "1");
-                      }
-                      animStateRef.current.hoveredCard = target;
-                      target.style.setProperty("--hover", String(HOVER_SCALE));
-                      setCursorVisible(true);
-                    }}
-                    onPointerLeave={(e) => {
-                      const target = e.currentTarget;
-                      target.style.setProperty("--hover", "1");
-                      if (animStateRef.current.hoveredCard === target) {
-                        animStateRef.current.hoveredCard = null;
-                      }
-                      setCursorVisible(false);
-                    }}
-                    onClick={(e) => {
-                      setCursorVisible(false);
-                      const liveIdx = Number(
-                        e.currentTarget.getAttribute("data-source-index") ?? card.initialSourceIndex
-                      );
-                      setActiveIndex(liveIdx);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const liveIdx = Number(
-                          e.currentTarget.getAttribute("data-source-index") ??
-                            card.initialSourceIndex
-                        );
-                        setActiveIndex(liveIdx);
-                      }
-                    }}
-                    style={{
-                      position: "absolute",
-                      left: -size / 2,
-                      top: -size / 2,
-                      width: size,
-                      height: size,
-                      transformStyle: "preserve-3d",
-                      transition: "opacity 0.3s linear",
-                      pointerEvents: "auto",
-                      willChange: "transform, opacity",
-                      contain: "layout style",
-                    }}
+                    className="qr-gallery-float"
+                    style={
+                      {
+                        position: "absolute",
+                        inset: 0,
+                        transformStyle: "preserve-3d",
+                        "--float-amp": `${(size * 0.024).toFixed(2)}px`,
+                        "--float-tilt": `${card.floatTilt.toFixed(2)}deg`,
+                        animation: `qrGalleryFloat ${card.floatDuration.toFixed(2)}s ease-in-out ${(-card.floatDelay).toFixed(2)}s infinite`,
+                      } as React.CSSProperties
+                    }
                   >
                     <div
-                      className="qr-gallery-float"
-                      style={
-                        {
-                          position: "absolute",
-                          inset: 0,
-                          transformStyle: "preserve-3d",
-                          "--float-amp": `${(size * 0.024).toFixed(2)}px`,
-                          "--float-tilt": `${card.floatTilt.toFixed(2)}deg`,
-                          animation: `qrGalleryFloat ${card.floatDuration.toFixed(2)}s ease-in-out ${(-card.floatDelay).toFixed(2)}s infinite`,
-                        } as React.CSSProperties
-                      }
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        borderRadius: `${CORNER_RADIUS * resMult}px`,
+                        overflow: "hidden",
+                        background: "#fff",
+                        boxShadow: `0 ${6 * resMult}px ${22 * resMult}px rgba(17, 17, 17, 0.16)`,
+                        transform: "scale(var(--hover, 1))",
+                        transition: "transform 0.9s var(--ease)",
+                      }}
                     >
+                      <img
+                        src={artwork.thumbSrc}
+                        alt={layer === "front" ? `QR code: ${artwork.title}` : ""}
+                        draggable={false}
+                        loading="eager"
+                        fetchPriority={isHeroClose ? "high" : "low"}
+                        decoding="async"
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          display: "block",
+                          pointerEvents: "none",
+                          userSelect: "none",
+                        }}
+                      />
                       <div
                         style={{
                           position: "absolute",
                           inset: 0,
-                          borderRadius: `${CORNER_RADIUS * resMult}px`,
-                          overflow: "hidden",
-                          background: "#fff",
-                          boxShadow: `0 ${6 * resMult}px ${22 * resMult}px rgba(17, 17, 17, 0.16)`,
-                          transform: "scale(var(--hover, 1))",
-                          transition: "transform 0.9s var(--ease)",
+                          background: "var(--lilac)",
+                          opacity: "var(--fog, 0)",
+                          transition: "opacity 0.9s linear",
+                          pointerEvents: "none",
                         }}
-                      >
-                        <img
-                          ref={(el) => {
-                            imgRefs.current[layer][cIdx] = el;
-                          }}
-                          src={artwork.imageSrc}
-                          alt={layer === "front" ? `QR code: ${artwork.title}` : ""}
-                          draggable={false}
-                          loading="eager"
-                          fetchPriority={isPriority ? "high" : "low"}
-                          decoding="async"
-                          style={{
-                            width: "100%",
-                            height: "100%",
-                            objectFit: "cover",
-                            display: "block",
-                            pointerEvents: "none",
-                            userSelect: "none",
-                          }}
-                        />
-                        <div
-                          style={{
-                            position: "absolute",
-                            inset: 0,
-                            background: "var(--lilac)",
-                            opacity: "var(--fog, 0)",
-                            transition: "opacity 0.9s linear",
-                            pointerEvents: "none",
-                          }}
-                        />
-                      </div>
+                      />
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          ))}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     );
@@ -1201,7 +1185,7 @@ export function GalleryHome() {
         <div
           ref={stageRef}
           tabIndex={0}
-          aria-label="3D QR code gallery. Scroll or use arrow keys to explore, and press 1 to 5 to switch formations."
+          aria-label="3D QR code gallery. Scroll or use arrow keys to explore all 222 artworks, and press 1 to 5 to switch formations."
           className="qr-gallery"
           style={{
             position: "relative",
@@ -1392,6 +1376,7 @@ export function GalleryHome() {
                   role="button"
                   tabIndex={0}
                   className="browse-card"
+                  onPointerEnter={() => preloadFullArtwork(idx)}
                   onClick={() => setActiveIndex(idx)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -1402,7 +1387,7 @@ export function GalleryHome() {
                 >
                   <span className="browse-card-thumb">
                     <img
-                      src={item.imageSrc}
+                      src={item.thumbSrc}
                       alt={`QR code: ${item.title}`}
                       loading={idx < 24 ? "eager" : "lazy"}
                       decoding="async"

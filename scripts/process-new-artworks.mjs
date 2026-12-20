@@ -9,7 +9,7 @@ const RAW_OUT_DIR = path.resolve("public/sites/visualcodes/artworks-raw");
 const GALLERY_OUT_DIR = path.resolve("public/sites/visualcodes/gallery");
 const MANIFEST_PATH = path.resolve("scripts/new-artworks-manifest.json");
 
-const QR_PAYLOAD = "https://qrcode.studio/gallery";
+const QR_PAYLOAD = "https://www.instagram.com/ikyk.alok?hvrq=aW5xdm51YTF4Yjh3";
 const CARD_SIZE = 640;
 const RAW_MAX_SIZE = 900;
 

@@ -13,7 +13,6 @@ import {
   createQrMatrix,
   DEFAULT_STUDIO_STATE,
   EXPORT_DIMENSIONS,
-  extractArtworkFromGalleryCard,
   renderQrCode,
   type ExportScale,
   type OutputFormat,
@@ -84,40 +83,34 @@ export function StudioTool() {
     const directRawSrc = artworkFromParam.rawImageSrc;
 
     const rawImg = new Image();
-    rawImg.onload = async () => {
-      try {
-        const finalImg = directRawSrc
-          ? rawImg
-          : await extractArtworkFromGalleryCard(rawImg);
-        if (cancelled) return;
-        introDoneRef.current = true;
-        setUploadedImage(finalImg);
-        setImageName(artworkFromParam.title);
-        setImagePreviewUrl(directRawSrc ?? finalImg.src);
-        setState((prev) => ({
-          ...prev,
-          zoom: directRawSrc ? 1 : 1.04,
-          posX: 0,
-          posY: 0,
-          opacity: 100,
-          subjectShape: "ellipse",
-          subjectX: 0,
-          subjectY: 4,
-          subjectWidth: directRawSrc ? 58 : 62,
-          subjectHeight: 74,
-          softEdge: 35,
-          dotsOnSubject: 38,
-          dotsOnBackground: 100,
-          scanProtection: 55,
-        }));
-      } finally {
-        if (!cancelled) setLoadedArtworkParam(artworkParam);
-      }
+    rawImg.onload = () => {
+      if (cancelled) return;
+      introDoneRef.current = true;
+      setUploadedImage(rawImg);
+      setImageName(artworkFromParam.title);
+      setImagePreviewUrl(directRawSrc);
+      setState((prev) => ({
+        ...prev,
+        zoom: 1,
+        posX: 0,
+        posY: 0,
+        opacity: 100,
+        subjectShape: "ellipse",
+        subjectX: 0,
+        subjectY: 4,
+        subjectWidth: 58,
+        subjectHeight: 74,
+        softEdge: 35,
+        dotsOnSubject: 38,
+        dotsOnBackground: 100,
+        scanProtection: 55,
+      }));
+      setLoadedArtworkParam(artworkParam);
     };
     rawImg.onerror = () => {
       if (!cancelled) setLoadedArtworkParam(artworkParam);
     };
-    rawImg.src = directRawSrc ?? artworkFromParam.imageSrc;
+    rawImg.src = directRawSrc;
 
     return () => {
       cancelled = true;
